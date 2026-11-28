@@ -28,10 +28,11 @@ FABRIC_PLLS = {"pll_audio": PLLS["pll_audio"], "pll_ref": {**PLLS["pll_ref"], "o
 IMAGE = "wing-fpga.hex.bin"
 # W9, L5, the Port B sync D/DE pads and MDC/MDIO are constant low, which is
 # the stock image's level until its host sets the matching control bits and
-# the product image's level until wing_io_enable/wing_mdio. The product
-# image's other stock-idle pads keep the same constant level.
-FIXED = ("phy_ab_reset_n", "phy_l5_reset_n", "phy_b_txen", "sync_b_a_d", "sync_b_a_de", "sync_b_b_d",
-         "sync_b_b_de", *MDIO, *(f"stock_idle_{b.lower()}" for b, (_, level) in STOCK_IDLE.items() if not level))
+# the product image's level until wing_io_enable/wing_mdio. Port B TX_EN and
+# TXD0/1 (U6, Y14, AB13) are low as stock drives them without a link. The
+# product image's other stock-idle pads keep the same constant level.
+FIXED = ("phy_ab_reset_n", "phy_l5_reset_n", "phy_b_txen", "phy_b_txd0", "phy_b_txd1", "sync_b_a_d",
+         "sync_b_a_de", "sync_b_b_d", "sync_b_b_de", *MDIO, *(f"stock_idle_{b.lower()}" for b, (_, level) in STOCK_IDLE.items() if not level))
 # The four active-low DSP resets (U12, B14, A9, A2) are constant high: stock
 # releases them from configuration on and only its host pulses them low.
 # AB12/AA13 (Port B sync receiver enables, active low) stay at stock's idle 1:

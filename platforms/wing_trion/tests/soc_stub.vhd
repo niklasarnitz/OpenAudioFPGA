@@ -9,6 +9,7 @@ use ieee.std_logic_1164.all;
 
 package soc_stub_pkg is
     signal io_enable : std_logic_vector(2 downto 0) := "000";
+    signal reset_release : std_logic_vector(3 downto 0) := "1111";
     -- What the CSR bank would read: BCLK, CLKIN, RMII, audio counts (from MSB).
     signal clock_counts : std_logic_vector(127 downto 0);
 end package;
@@ -49,7 +50,7 @@ architecture sim of openaudio_soc is
 begin
     spibone_miso <= '1';
     core_config <= (others => '0');
-    wing_reset_release <= (others => '0');
+    wing_reset_release <= reset_release;
     wing_audio_enable <= (others => '0');
     wing_audio_valid <= (others => '0');
     wing_io_enable <= io_enable;

@@ -55,7 +55,7 @@ def emit_top(out, profile, count):
     def pin(name, mode, location, signal):
         ball, resource = location
         assert name not in pins and all(ball != p[1] and resource != p[2] for p in pins.values()), name
-        assert ball not in {"A9", "AB9", "A6", "D10"}
+        assert ball not in {"AB9", "A6", "D10"}
         assert ball not in {"T6", "R7"} or mode == "in"
         pins[name] = (mode, ball, resource)
         left, right = (signal, name) if mode == "in" else (name, signal)

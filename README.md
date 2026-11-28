@@ -153,6 +153,14 @@ B enable) and 31 (L5); its host releases L5, waits 20 ms, releases W9 and
 waits another 20 ms. The host sets `wing_io_enable` only after it has verified
 the fabric identity. The fabric-ID image drives all six pads constant low.
 
+The four active-low DSP resets are U12 (DSP1), B14 (DSP2), A9 (DSP3) and A2
+(DSP4), all host-controlled through `wing_dsp_reset_release` (`0x1814`, bit
+n−1 = DSP n, 1 = released). It resets to `0b1111`: as in the stock image,
+whose pads are the inverted creg0 bits 21–24 and idle high from configuration,
+every DSP is out of reset until the host clears its bit. The stock host boots
+a DSP by pulsing its reset low for 2 ms and waiting 2 ms before the SPI
+transfer. The fabric-ID image drives all four high. AB9 is not a DSP reset.
+
 For clock checks without a scope, both images count rising edges in
 free-running 32-bit CSRs (capability bit 5): `wing_clk_audio_count` `0x1824`
 (R2, nominal 49.152 MHz) and `wing_clk_rmii_count` `0x1828` (M3, 50 MHz, Gray
@@ -170,8 +178,8 @@ first or last) verifies the native passive-x1 preamble and digests and produces
 the image only under a separately qualified loader policy. ABI 2 has routing
 base `0x80000000` (not the Recovery `0x1000`), 768 10-bit words, and OFF=0;
 only IDs in `channels.sources` / `channels.destinations` are available.
-Sources are 1-based (0 = OFF), destinations 0-based. DSP3 has no reset control,
-so the manifest lists it under `unavailable_dsp` and gives it no channels.
+Sources are 1-based (0 = OFF), destinations 0-based. All four DSPs have a
+reset (`unavailable_dsp` is empty), so DSP3's 32 slots are listed again.
 `source_commit` / `source_dirty` record the generating checkout.
 See [SPIBone driver](driver/spibone/README.md) for SS0 vs SS1 and online checks.
 

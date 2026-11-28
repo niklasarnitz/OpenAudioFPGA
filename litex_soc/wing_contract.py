@@ -24,7 +24,7 @@ WING_REGISTERS = (
 # fabric-derived DSP clocks, which only run while the frame is out of reset.
 COUNTER_HZ = {"wing_clk_audio_count": 49152000, "wing_clk_rmii_count": 50000000,
               "wing_dsp_clkin_count": 12288000, "wing_dsp_bclk_count": 24576000}
-WRITE_MASKS = {"wing_dsp_reset_release": 0b1011, "wing_dsp_audio_enable": 15, "wing_dsp_audio_valid": 15,
+WRITE_MASKS = {"wing_dsp_reset_release": 0b1111, "wing_dsp_audio_enable": 15, "wing_dsp_audio_valid": 15,
                "wing_io_enable": 0b111}
 
 
@@ -76,7 +76,7 @@ def export_wing(output, digest, aes50_ports=1):
         if name in COUNTER_HZ:
             entry["nominal_hz"] = COUNTER_HZ[name]
         if mode == "rw":
-            entry.update(reset=0, write_mask=WRITE_MASKS[name])
+            entry.update(reset=0b1111 if name == "wing_dsp_reset_release" else 0, write_mask=WRITE_MASKS[name])
         registers.append(entry)
     manifest = dict(
         schema_version=2, target="wing-compact-t55f484-fork", device="T55F484", toolchain="Efinity 2026.1.132",
@@ -100,8 +100,9 @@ def export_wing(output, digest, aes50_ports=1):
     manifest["dsp_board_profile_sha256"] = sha256(profile_path)
     shutil.copyfile(profile_path, out / "dsp_board_profile.json")
     channels = {"sources": [], "destinations": []}
-    # Capacity is not availability: a DSP without a controllable reset (DSP3,
-    # A9 must stay an input) can never boot, so it gets no live routes.
+    # Capacity is not availability: a DSP without a controllable reset could
+    # never boot, so it would get no live routes. All four have one (U12, B14,
+    # A9, A2 as in stock), so this list is empty for the WING profiles.
     manifest["unavailable_dsp"] = [dict(dsp=dsp["id"], reason="no qualified reset control")
                                    for dsp in profile["dsp"] if not dsp["reset_n"]]
     for key, direction, first in (("sources", "tx", 1), ("destinations", "rx", 0)):

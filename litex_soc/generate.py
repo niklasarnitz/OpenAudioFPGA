@@ -208,7 +208,8 @@ class WingCSRs(LiteXModule):
         self.build_id = CSRStatus(32, name="build_id")
         self.capabilities = CSRStatus(32, name="capabilities")
         self.status = CSRStatus(32, name="status")
-        self.dsp_reset_release = CSRStorage(4, name="dsp_reset_release")
+        # Reset 0b1111: all four DSPs released, the stock power-up level.
+        self.dsp_reset_release = CSRStorage(4, reset=0b1111, name="dsp_reset_release")
         self.dsp_audio_enable = CSRStorage(4, name="dsp_audio_enable")
         self.dsp_audio_valid = CSRStorage(4, name="dsp_audio_valid")
         # Pad enables, reset 0: W9, the Port B sync D/DE drivers and L5 are
@@ -224,7 +225,7 @@ class WingCSRs(LiteXModule):
             self.magic.status.eq(WING_MAGIC), self.abi_version.status.eq(WING_ABI),
             self.build_id.status.eq(build_id), self.capabilities.status.eq(capabilities(aes50_ports)),
             self.status.status.eq(pads.status),
-            pads.reset_release.eq(self.dsp_reset_release.storage & 0b1011),
+            pads.reset_release.eq(self.dsp_reset_release.storage),
             pads.audio_enable.eq(self.dsp_audio_enable.storage),
             pads.audio_valid.eq(self.dsp_audio_valid.storage),
         ]

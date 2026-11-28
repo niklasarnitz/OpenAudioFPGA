@@ -39,7 +39,10 @@ architecture rtl of wing_common is
     signal rx_dibits, tx_dibits : std_logic_vector(rmii_rxd'range);
     signal tx_enable : std_logic_vector(rmii_tx_en'range);
     signal req_reset, req_fs, req_valid : std_logic_vector(3 downto 0);
-    signal release_n, armed, sending, accepting : std_logic_vector(3 downto 0) := (others => '0');
+    -- Stock idles all four active-low DSP resets released (high) from
+    -- configuration; the host pulses one low to boot that DSP.
+    signal release_n : std_logic_vector(3 downto 0) := (others => '1');
+    signal armed, sending, accepting : std_logic_vector(3 downto 0) := (others => '0');
     signal valid_pending : std_logic_vector(3 downto 0) := (others => '0');
     signal observe_meta, observe_sync : std_logic := '0';
     attribute async_reg : boolean;
@@ -53,7 +56,7 @@ architecture rtl of wing_common is
     signal clkin, bclk, clkin_last, bclk_last : std_logic := '0';
     signal clock_counts : std_logic_vector(127 downto 0);
     attribute async_reg of rmii_gray_meta, rmii_gray_sync : signal is true;
-    constant RESET_MASK : std_logic_vector(3 downto 0) := "1011";
+    constant RESET_MASK : std_logic_vector(3 downto 0) := "1111";
     function gray_to_binary(gray : std_logic_vector(31 downto 0)) return unsigned is
         variable result : unsigned(31 downto 0);
     begin
@@ -104,7 +107,8 @@ begin
             observe_meta <= bench_observe;
             observe_sync <= observe_meta;
             if ready = '0' then
-                release_n <= (others => '0'); armed <= (others => '0');
+                -- Without a running frame the resets follow the CSR directly.
+                release_n <= req_reset and RESET_MASK; armed <= (others => '0');
                 sending <= (others => '0'); accepting <= (others => '0');
                 valid_pending <= (others => '0');
             elsif phase = 1019 then

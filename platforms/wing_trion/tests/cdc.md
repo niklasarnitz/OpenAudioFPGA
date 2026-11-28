@@ -133,7 +133,8 @@ so these delays are not board signoff.
 1. **Readback only:** Require an already approved diagnostic image and loader
    with a matching manifest. Require CDONE and online SPIBone on SS1. Read
    MAGIC, ABI, BUILD_ID, capabilities and READY at 0x1800…0x1810 without
-   writes. Require zero DSP RESET_RELEASE / AUDIO_ENABLE / AUDIO_VALID and
+   writes. Require DSP RESET_RELEASE 0xf (all released, the stock idle),
+   zero AUDIO_ENABLE / AUDIO_VALID and
    OFF routes; do not pulse configuration or release DSP audio. Require
    `wing_io_enable` (0x1820) to read 0: W9, L5 and the four sync D/DE pads
    are then driven low, the stock image's level before its host sets the

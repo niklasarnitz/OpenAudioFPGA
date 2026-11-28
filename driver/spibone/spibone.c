@@ -258,7 +258,7 @@ int spibone_write_locked(struct spibone *sb, u32 addr, u32 val)
 		} else if (addr != WING_RESET_CSR && addr != WING_AUDIO_ENABLE_CSR && addr != WING_AUDIO_VALID_CSR &&
 			   addr != WING_IO_ENABLE_CSR) {
 			return -EACCES;
-		} else if (val & ~(addr == WING_RESET_CSR ? 11u : addr == WING_IO_ENABLE_CSR ? 7u : 15u)) {
+		} else if (val & ~(addr == WING_IO_ENABLE_CSR ? 7u : 15u)) {
 			return -EINVAL;
 		}
 		ret = wing_check_live(sb, sb->wing_build_id);

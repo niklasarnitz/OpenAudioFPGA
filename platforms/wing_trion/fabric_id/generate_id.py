@@ -27,14 +27,15 @@ IMAGE = "wing-fpga.hex.bin"
 # image's level until its host sets the matching control bits and the
 # product image's level until wing_io_enable.
 FIXED = ("phy_ab_reset_n", "phy_l5_reset_n", "phy_b_txen", "sync_b_a_d", "sync_b_a_de", "sync_b_b_d",
-         "sync_b_b_de", "dsp1_reset_n", "dsp2_reset_n", "dsp4_reset_n")
+         "sync_b_b_de")
+# The four active-low DSP resets (U12, B14, A9, A2) are constant high: stock
+# releases them from configuration on and only its host pulses them low.
+HIGH = tuple(f"dsp{n}_reset_n" for n in range(1, 5))
 PIN_SCHEMA = dict(HOST)
-for name in (*FIXED[:7], "sync_b_a_observe", "sync_b_b_observe"):
+for name in (*FIXED, "sync_b_a_observe", "sync_b_b_observe"):
     PIN_SCHEMA[name] = PORT_B[name][:3]
 for dsp in json.loads((ROOT / "consoles/wing/profile-tdm16.json").read_text())["dsp"]:
-    if dsp["reset_n"]:
-        PIN_SCHEMA[f"dsp{dsp['id']}_reset_n"] = ("out", *dsp["reset_n"])
-PIN_SCHEMA["a9_no_drive"] = ("in", "A9", "GPIOT_TXP23")
+    PIN_SCHEMA[f"dsp{dsp['id']}_reset_n"] = ("out", *dsp["reset_n"])
 
 
 def sha(data):
@@ -74,7 +75,7 @@ def generate(out):
                  deselect.eq(io["ctrl_cs_n"] | ~io["dsp_cs_n"] | ~started[-1]),
                  pads.cs_n.eq(deselect), pads.clk.eq(io["host_sck"]), pads.mosi.eq(io["host_mosi"]),
                  io["host_miso_oe"].eq(~deselect), io["host_miso_out"].eq(pads.miso)]
-    top.comb += [io[name].eq(0) for name in FIXED]
+    top.comb += [io[name].eq(0) for name in FIXED] + [io[name].eq(1) for name in HIGH]
     # Free-running R2 and M3 edge counters. M3 crosses into R2 as Gray code.
     top.clock_domains.cd_rmii = ClockDomain("rmii", reset_less=True)
     top.comb += top.cd_rmii.clk.eq(io["clk_rmii"])
@@ -96,7 +97,7 @@ def generate(out):
     emit_efinity(out, PIN_SCHEMA, ["wing_fpga.v"])
     (out / "wing.sdc").write_bytes((HERE / "identity.sdc").read_bytes())
     (out / "board-pins.tsv").write_text("signal\tmode\tball\tresource\trun_policy\n" + "".join(
-        f"{n}\t{mode}\t{b}\t{r}\t{'constant low' if n in FIXED else 'SS1-only OE' if mode == 'inout' else 'input'}\n"
+        f"{n}\t{mode}\t{b}\t{r}\t{'constant low' if n in FIXED else 'constant high' if n in HIGH else 'SS1-only OE' if mode == 'inout' else 'input'}\n"
         for n, (mode, b, r) in PIN_SCHEMA.items()))
     manifest = dict(profile=PROFILE, source_base=BASE, source_sha256=digest, source_inputs=sources,
                     build_id=build, fabric_clock_hz=CLOCK, rmii_clock_required=False,

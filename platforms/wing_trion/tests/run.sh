@@ -25,7 +25,10 @@ printf '$ version 1.1\n/tb_wing_pads/idle_done\n/tb_wing_pads/dut/*\n' > pads.op
 ghdl --elab-run --std=08 -frelaxed tb_wing_pads --assert-level=error --ieee-asserts=disable \
     --read-wave-opt=pads.opt --vcd=pads.vcd > /dev/null
 python3 "$test_dir/check_stock_pads.py" "$stage" pads.vcd
-if [[ -n $fabric_id ]]; then python3 "$test_dir/check_stock_pads.py" "$fabric_id"; fi
+if [[ -n $fabric_id ]]; then
+    python3 "$test_dir/check_stock_pads.py" "$fabric_id"
+    python3 -B "$test_dir/../fabric_id/verify_fit.py" --pad-policy "$fabric_id"
+fi
 cat > reset.opt <<'EOF'
 $ version 1.1
 /tb_aes50_b_cdc/reset_check

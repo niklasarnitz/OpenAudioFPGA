@@ -78,12 +78,9 @@ def verify_dtb(path):
     check(fdt(path, "/soc/bus@2100000/usb@2184000", "dr_mode") == "peripheral", "USB peripheral")
 
 
-def verify_pads(stage):
+def verify_pad_policy(stage):
     with (stage / "board-pins.tsv").open() as pinfile:
         pins = {r["ball"]: r for r in csv.DictReader(pinfile, delimiter="\t")}
-    rep = stage / "outflow/wing-fpga.pinout.csv"
-    rows = list(csv.DictReader(l for l in rep.read_text().splitlines() if l and not l.startswith("#")))
-    check(len(rows) == len({r["Pin Number"] for r in rows}) == 484, "complete T55F484 inventory")
     # Independent allowlist: all board outputs in user mode, including inert
     # converter pads. No ADC/DAC clocks, K8, U10 or SS3 select in this profile.
     low = set("W9 L5 U6 Y14 AB13 L6 T4 K7 AA12 AA10 AB10 F13 A17 P3 V10 V14 H14 U11 G15 D14 G14 U14 T12 H13 M15 "
@@ -100,6 +97,14 @@ def verify_pads(stage):
           "R2 on the DSP CLKIN pads only, as in stock")
     check({ball for ball, spec in pins.items() if spec["mode"] == "pllin"} == {"E3", "R2"}, "PLL reference pads")
     check({ball for ball, spec in pins.items() if spec["mode"] == "inout"} == {"V1"}, "exact MISO pad")
+    return pins
+
+
+def verify_pads(stage):
+    pins = verify_pad_policy(stage)
+    rep = stage / "outflow/wing-fpga.pinout.csv"
+    rows = list(csv.DictReader(l for l in rep.read_text().splitlines() if l and not l.startswith("#")))
+    check(len(rows) == len({r["Pin Number"] for r in rows}) == 484, "complete T55F484 inventory")
     for r in rows:
         ball, name = r["Pin Number"], r["Signal Name"]
         if ball in pins:
@@ -198,6 +203,10 @@ def verify(fit, stage, diag):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--pad-policy":
+        verify_pad_policy(Path(sys.argv[2]))
+        print("PASS: fabric-ID stage has exactly the isolated user-mode pads")
+        sys.exit(0)
     fit, stage, reporter = map(Path, sys.argv[1:])
     verify_pads(stage)
     manifest = json.loads((stage / "manifest.json").read_bytes())

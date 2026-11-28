@@ -6,6 +6,8 @@
 # was identical with all other inputs at 0, at 1 and at two random patterns; clock:N is N edges per ms of
 # simulated time (both edges); input-dependent changed with the inputs; unsettled was static here but
 # had the other level in RESULTS.md's own run (idle_a0.txt); '-' is not simulated (not an output).
+# A17/E15/P3 (formerly unsettled): 0/1/0, static in every idle run of the stock-model simulation of
+# stocksim RESULTS.md (row 3); pinverify's other level came from writing all creg bits at once.
 ball	resource	direction	driver	oe	pull	ds	slew	idle
 A10	GPIOT_TXP25	input	-	DISABLE	none	2	DISABLE	-
 A11	GPIOT_RXP01	input	-	DISABLE	none	2	DISABLE	-
@@ -14,7 +16,7 @@ A13	GPIOT_RXN11	output	n_158_377_LC2	ENABLE	none	1	ENABLE	0
 A14	GPIOT_RXN15	output	n_236_622_LC	ENABLE	none	1	ENABLE	0
 A15	GPIOT_RXN18	input	-	DISABLE	none	2	DISABLE	-
 A16	GPIOT_RXP20	output	n_143_509_LC	ENABLE	none	1	ENABLE	0
-A17	GPIOT_RXP21	output	n_292_525_LC	ENABLE	none	1	ENABLE	unsettled
+A17	GPIOT_RXP21	output	n_292_525_LC	ENABLE	none	1	ENABLE	0
 A18	GPIOR_167	output	n_320_619_LC	ENABLE	none	1	ENABLE	0
 A19	GPIOR_169	output	n_324_635_LC	ENABLE	none	1	ENABLE	0
 A2	GPIOT_TXP05	output	n_162_585_LC	ENABLE	none	1	ENABLE	1
@@ -107,7 +109,7 @@ E11	GPIOT_RXP02	output	n_218_639_LC2	ENABLE	none	1	ENABLE	0
 E12	GPIOT_RXN09	input	-	DISABLE	none	2	DISABLE	-
 E13	GPIOT_RXN14	output	n_224_362_LC2	ENABLE	none	1	ENABLE	clock:24666
 E14	GPIOT_RXP19	output	n_144_460_LC2	ENABLE	none	1	ENABLE	clock:98333
-E15	GPIOT_RXP22	output	n_212_345_LC2	ENABLE	none	1	ENABLE	unsettled
+E15	GPIOT_RXP22	output	n_212_345_LC2	ENABLE	none	1	ENABLE	1
 E16	GPIOT_RXN28	output	n_224_362_LC2	ENABLE	none	1	ENABLE	clock:24666
 E19	GPIOR_170	output	n_252_350_LC2	ENABLE	none	1	ENABLE	0
 E2	GPIOL_157	not-in-model	-	DISABLE	none	2	DISABLE	-
@@ -197,7 +199,7 @@ N5	GPIOL_53	output	n_180_366_LC2	ENABLE	none	1	ENABLE	0
 N7	GPIOL_40	output	n_120_204_LC2	ENABLE	none	1	ENABLE	0
 P1	GPIOL_52	output	n_2_235_LC	ENABLE	none	1	ENABLE	0
 P2	GPIOL_50	output	n_2_250_LC	ENABLE	none	1	ENABLE	0
-P3	GPIOL_51	output	n_3_272_LC	ENABLE	none	1	ENABLE	unsettled
+P3	GPIOL_51	output	n_3_272_LC	ENABLE	none	1	ENABLE	0
 P4	GPIOL_36	not-in-model	-	DISABLE	none	2	DISABLE	-
 P5	GPIOL_47	output	n_21_118_LC	ENABLE	none	1	ENABLE	0
 P6	GPIOL_45	input	-	DISABLE	none	2	DISABLE	-

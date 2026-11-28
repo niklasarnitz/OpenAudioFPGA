@@ -206,12 +206,13 @@ is never read back, so the pad has no input path.
 
 Pad electrical settings follow the stock PCR: every data output is DS 1 with
 slew-rate control, every clock output DS 3 with slew-rate control, and inputs
-have no pull (except the J2/V6 selects, which keep a weak pull-up). The 60
+have no pull (except the J2/V6 selects, which keep a weak pull-up). The 63
 pads that stock drives at a static level from configuration but that have no
 function here (`STOCK_IDLE` in `generate.py`, AB9 among them) are fixed-OE
 outputs at that level in both images instead of floating to the global weak
-pull-up. Not driven: stock clock outputs, the input-dependent F10/N4/Y6 and
-A17/E15/P3, whose stock level differed between two simulations. Efinity gives
+pull-up. A17/E15/P3 are among them at 0/1/0: static in every idle run of the
+stock-model simulation (stock's DAC LRCK and its inverse while FSYNC is off).
+Not driven: stock clock outputs and the input-dependent F10/N4/Y6. Efinity gives
 unused LVDS-capable pads no pull, as stock; unused plain GPIO pads keep the
 global weak pull-up, where stock has none. `tests/check_stock_pads.py`
 compares every pad of both stages with `tests/stock-pads.tsv`, a table derived

@@ -1,9 +1,14 @@
 -- SPDX-License-Identifier: GPL-3.0-only
+-- Sync pin timing of the AES50 core. G_D_LAG: the WING patch enables each
+-- sync D one RMII clock after its DE rises, as the stock image does; the
+-- pinned upstream core (G_D_LAG false) enables both together. The stimulus
+-- never depends on D, so run.sh can compare both cores' traces
+-- (check_sync_lag.py).
 library ieee;
 use ieee.std_logic_1164.all;
 
 entity tb_aes50_sync_pins is
-    generic (G_SLAVE : boolean := false);
+    generic (G_SLAVE : boolean := false; G_D_LAG : boolean := true);
 end entity;
 
 architecture test of tb_aes50_sync_pins is
@@ -17,6 +22,13 @@ architecture test of tb_aes50_sync_pins is
     signal rx_a : std_logic := '0';
     signal rx_b : std_logic := '1';
     signal tx, de : std_logic_vector(1 downto 0); -- A, B
+
+    -- D in the first RMII cycle after its DE rose: still off with the lag.
+    function early(d : std_logic_vector(1 downto 0)) return std_logic_vector is
+    begin
+        if G_D_LAG then return "00"; end if;
+        return d;
+    end;
 begin
     audio_started <= true after 4 ns; -- place both pair changes between audio edges
     clk_audio <= not clk_audio after 11 ns when audio_started and not stopped else '0';
@@ -45,13 +57,14 @@ begin
             mult_clk625_44k1_i => 7576322, uart_clks_per_bit_i => 434, uart_timeout_clks_i => 500000);
 
     process
+        alias clk_out is <<signal .tb_aes50_sync_pins.dut.aes_clk_out : std_logic>>;
     begin
         wait for 45 ns;
         rst <= '0';
         wait until rising_edge(phy_reset_n) for 2 ms;
         assert phy_reset_n = '1' severity failure;
         wait for 1 ns;
-        assert de = "10" and ((G_SLAVE and tx = "10") or (not G_SLAVE and tx = "00"))
+        assert de = "10" and ((G_SLAVE and tx = early("10")) or (not G_SLAVE and tx = "00"))
             report "pins did not follow core reset release" severity failure;
 
         -- The first two timer expiries select MDI-X then MDI. The 1 ns
@@ -66,7 +79,7 @@ begin
             wait for 2 ns;
             rx_a <= '1';
             wait for 1 ns;
-            assert tx = "01" severity failure;
+            assert tx = early("01") severity failure;
             rx_a <= '0';
             wait for 1 ns;
             assert tx = "00" severity failure;
@@ -79,7 +92,11 @@ begin
         assert clk_audio'last_event > 2 ns and de = "10" and de'last_event = 1 ns
             report "MDI did not take effect on the RMII edge" severity failure;
 
-        if not G_SLAVE and tx(1) /= '1' then wait until tx(1) = '1' for 200 ns; end if;
+        -- Past the D lag, wait for a high generator (not for D, so both cores
+        -- see the same stimulus).
+        wait until rising_edge(clk_rmii);
+        if not G_SLAVE and clk_out /= '1' then wait until clk_out = '1' for 200 ns; end if;
+        wait for 1 ns;
         assert tx = "10" severity failure;
         stopped <= true;
         wait for 3 ns;
@@ -98,13 +115,13 @@ begin
         assert clk_audio = '0' and de = "10" and de'last_event = 1 ns
             report "enables waited for audio clock after reset" severity failure;
         if G_SLAVE then
-            assert tx = "10" severity failure;
+            assert tx = early("10") severity failure;
             rx_b <= '0';
             wait for 1 ns;
             assert tx = "00" severity failure;
             rx_b <= '1';
             wait for 1 ns;
-            assert tx = "10" severity failure;
+            assert tx = early("10") severity failure;
         else
             assert tx = "00" severity failure; -- generator is still in local reset
         end if;

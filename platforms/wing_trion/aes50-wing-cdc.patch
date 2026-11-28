@@ -40,10 +40,10 @@ index b91c6c7..05dfdbe 100644
  			end if;
  
 diff --git a/rtl/aes50_core.vhd b/rtl/aes50_core.vhd
-index f914608..67d98d9 100644
+index f914608..42a1c1a 100644
 --- a/rtl/aes50_core.vhd
 +++ b/rtl/aes50_core.vhd
-@@ -163,11 +163,13 @@ architecture rtl of aes50_core is
+@@ -163,14 +163,17 @@ architecture rtl of aes50_core is
  	signal phy_rst_cnt		: natural range 0 to 50000;				-- 1 ms PHY reset
  	signal pll_busy_sync	: std_logic_vector(1 downto 0);
  	signal core_rst			: std_logic := '1';						-- clk50 domain
@@ -59,7 +59,11 @@ index f914608..67d98d9 100644
  
  	-- ------------------------------------------------------------ link / clocks
  	signal mdix				: std_logic;
-@@ -199,6 +201,8 @@ architecture rtl of aes50_core is
++	signal clk_de_q			: std_logic_vector(1 downto 0) := "00";	-- (0) A, (1) B: DE one clk50 later
+ 	signal aes_clock_ok		: std_logic;
+ 	signal audio_clock_ok	: std_logic;
+ 	signal rx_ok			: std_logic;
+@@ -199,6 +202,8 @@ architecture rtl of aes50_core is
  	signal tx_blk_sync		: std_logic_vector(2 downto 0) := "000";
  	signal tx_base			: unsigned(AW - 1 downto 0);
  	signal tx_assm			: std_logic;
@@ -68,7 +72,7 @@ index f914608..67d98d9 100644
  	signal framer_start		: std_logic;
  	signal framer_busy		: std_logic;
  	signal framer_auxv		: std_logic;
-@@ -217,6 +221,7 @@ architecture rtl of aes50_core is
+@@ -217,6 +222,7 @@ architecture rtl of aes50_core is
  	signal tdm_aux_tgl		: std_logic;
  	signal tdm_aux_page		: unsigned(1 downto 0);
  	signal tdm_aux_sync		: std_logic_vector(2 downto 0) := "000";
@@ -76,7 +80,27 @@ index f914608..67d98d9 100644
  	signal tdm_aux_ready	: std_logic;							-- a complete page waits for the framer
  	signal tdm_aux_rpage	: unsigned(1 downto 0);
  
-@@ -441,6 +446,10 @@ begin
+@@ -337,8 +343,17 @@ begin
+ 	-- sync signal pins: in MDI the A pair transmits and the B pair receives
+ 	aes_clk_in	<= aes50_clk_b_rx_i when mdix = '0' else aes50_clk_a_rx_i;
+ 	aes_clk_out	<= aes_clk_in when sys_mode_i = "00" else aes_clk_gen;	-- AES slave: loop back
+-	aes50_clk_a_tx_o	<= aes_clk_out when (mdix = '0' and core_rst = '0') else '0';
+-	aes50_clk_b_tx_o	<= aes_clk_out when (mdix = '1' and core_rst = '0') else '0';
++	-- WING: as the stock image, D follows its DE one clk50 cycle late (a
++	-- registered copy of DE gates it); both still drop together with DE.
++	process (clk50_i)
++	begin
++		if rising_edge(clk50_i) then
++			clk_de_q(0) <= not mdix and not core_rst;
++			clk_de_q(1) <= mdix and not core_rst;
++		end if;
++	end process;
++	aes50_clk_a_tx_o	<= aes_clk_out when (mdix = '0' and core_rst = '0' and clk_de_q(0) = '1') else '0';
++	aes50_clk_b_tx_o	<= aes_clk_out when (mdix = '1' and core_rst = '0' and clk_de_q(1) = '1') else '0';
+ 	aes50_clk_a_tx_en_o	<= '1' when (mdix = '0' and core_rst = '0') else '0';
+ 	aes50_clk_b_tx_en_o	<= '1' when (mdix = '1' and core_rst = '0') else '0';
+ 
+@@ -441,6 +456,10 @@ begin
  			end if;
  
  			if tx_blk_sync(2) /= tx_blk_sync(1) and framer_busy = '0' and audio_clock_ok = '1' and core_rst = '0' then
@@ -87,7 +111,7 @@ index f914608..67d98d9 100644
  				framer_start	<= '1';
  				tx_started		<= '1';
  				-- aux words of this block: a ready page or the idle pattern (v1: FIFO filled or empty)
-@@ -466,6 +475,10 @@ begin
+@@ -466,6 +485,10 @@ begin
  				uart_aux_rpage	<= '0';
  				tx_started		<= '0';
  			end if;
@@ -98,7 +122,7 @@ index f914608..67d98d9 100644
  		end if;
  	end process;
  
-@@ -477,7 +490,7 @@ begin
+@@ -477,7 +500,7 @@ begin
  		generic map (G_AW => AW)
  		port map (
  			clk_i => clk50_i, rst_i => core_rst, fs48_i => fs48, i2s_i => i2s_mode,
@@ -107,7 +131,7 @@ index f914608..67d98d9 100644
  			busy_o => framer_busy, frame_o => open,
  			ram_addr_o => txr_raddr, ram_data_i => txr_rdata,
  			aux_addr_o => framer_aux_addr, aux_data_i => framer_aux_data,
-@@ -599,7 +612,7 @@ begin
+@@ -599,7 +622,7 @@ begin
  	begin
  		if rising_edge(clk50_i) then
  			assm_dbg_sync <= assm_dbg_sync(1 downto 0) & assm_tgl;

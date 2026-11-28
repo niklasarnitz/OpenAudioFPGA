@@ -178,6 +178,10 @@ the same pads low until its host sets control-register bits 30 (W9), 28 (Port
 B enable) and 31 (L5); its host releases L5, waits 20 ms, releases W9 and
 waits another 20 ms. The host sets `wing_io_enable` only after it has verified
 the fabric identity. The fabric-ID image drives all six pads constant low.
+Once enabled, each sync D starts one 50 MHz cycle (20 ns) after its DE rises
+and drops together with it: like the stock image, which gates D with a copy
+of DE registered on the RMII clock, the WING patch of the AES50 core does the
+same instead of gating D and DE with one condition.
 
 The four active-low DSP resets are U12 (DSP1), B14 (DSP2), A9 (DSP3) and A2
 (DSP4), all host-controlled through `wing_dsp_reset_release` (`0x1814`, bit

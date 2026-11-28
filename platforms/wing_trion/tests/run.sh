@@ -34,8 +34,9 @@ for phase in 3 11 17; do
     python3 "$test_dir/check_reset.py" reset.vcd
 done
 
-# Compare all four pin transitions (values and timestamps) with the pinned,
-# unpatched core. Use a separate work directory for the upstream entities.
+# Compare the pins with the pinned, unpatched core under the same stimulus:
+# DE identical, D one RMII clock after DE as stock (check_sync_lag.py). Use a
+# separate work directory for the upstream entities.
 upstream="$test_dir/../../../rtl/aes50/rtl"
 aes_sources=()
 for source in "${sources[@]}"; do
@@ -45,15 +46,17 @@ mkdir upstream
 ghdl -a --std=08 -frelaxed --workdir=upstream "${aes_sources[@]}" "$test_dir/tb_aes50_sync_pins.vhd"
 cat > sync-pins.opt <<'EOF'
 $ version 1.1
+/tb_aes50_sync_pins/clk_rmii
 /tb_aes50_sync_pins/tx
 /tb_aes50_sync_pins/de
 EOF
 for slave in false true; do
     for workdir in . upstream; do
+        lag=$([[ $workdir == . ]] && echo true || echo false)
         ghdl --elab-run --std=08 -frelaxed --workdir="$workdir" tb_aes50_sync_pins -gG_SLAVE="$slave" \
-            --assert-level=error --ieee-asserts=disable --read-wave-opt=sync-pins.opt --vcd="$workdir/pins.vcd"
-        sed '1,/^\$scope /d' "$workdir/pins.vcd" > "$workdir/pins.trace"
+            -gG_D_LAG="$lag" --assert-level=error --ieee-asserts=disable --read-wave-opt=sync-pins.opt \
+            --vcd="$workdir/pins.vcd"
     done
-    diff -u upstream/pins.trace pins.trace
-    echo "PASS pins match upstream at every recorded transition (slave=$slave)"
+    python3 "$test_dir/check_sync_lag.py" upstream/pins.vcd pins.vcd
+    echo "PASS sync pins: stock D lag, DE as upstream (slave=$slave)"
 done

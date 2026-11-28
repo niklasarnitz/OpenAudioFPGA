@@ -43,8 +43,11 @@ cover word edges, frame mute, selector/range semantics, scan arbitration
 and startup clearing.
 The SS0 bench checks the DSP selector. The separate Verilator `tb_ss1.v`
 bench checks the generated B-only SoC's identity, readiness and reset mask.
-The sync pin bench compares all four output waveforms against the unpatched
-submodule in generated and slave-forwarded modes. It checks both directions
+The sync pin bench runs the same stimulus on the patched and the unpatched
+submodule in generated and slave-forwarded modes. `check_sync_lag.py`
+requires both DE waveforms to equal upstream and each D to equal upstream
+gated by DE registered on the RMII clock: as in the stock image, D starts one
+50 MHz cycle after its DE and stops with it. It checks both directions
 of MDI/MDI-X switching between audio edges and reset assertion, release and
 pair selection with the audio clock stopped.
 

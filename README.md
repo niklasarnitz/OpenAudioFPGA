@@ -194,6 +194,19 @@ write (PHY address 0, BMCR = `0x2100`: 100 Mb/s, full duplex, autonegotiation
 off) twice, 20 ms after releasing W9, and only when GPIO6_IO03 reads 0. MDIO
 is never read back, so the pad has no input path.
 
+Pad electrical settings follow the stock PCR: every data output is DS 1 with
+slew-rate control, every clock output DS 3 with slew-rate control, and inputs
+have no pull (except the J2/V6 selects, which keep a weak pull-up). The 62
+pads that stock drives at a static level from configuration but that have no
+function here (`STOCK_IDLE` in `generate.py`, AB9 among them) are fixed-OE
+outputs at that level in both images instead of floating to the global weak
+pull-up. Not driven: stock clock outputs, the input-dependent F10/N4/Y6 and
+A17/E15/P3, whose stock level differed between two simulations. Efinity gives
+unused LVDS-capable pads no pull, as stock; unused plain GPIO pads keep the
+global weak pull-up, where stock has none. `tests/check_stock_pads.py`
+compares every pad of both stages with `tests/stock-pads.tsv`, a table derived
+only from the stock bitstream, netlist and full-model simulation.
+
 For clock checks without a scope, both images count rising edges in
 free-running 32-bit CSRs (capability bit 5): `wing_clk_audio_count` `0x1824`
 (E3 through PLL_TL0, nominal 49.152 MHz) and `wing_clk_ref_count` `0x1828`

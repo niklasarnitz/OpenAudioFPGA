@@ -31,7 +31,7 @@ cadence, not on a queue between indefinitely rate-mismatched peers.
 ## Reproduce digital checks
 
 Generate with `generate.py <stage> --aes50-ports 1`. Run
-`bash platforms/wing_trion/tests/run.sh <stage>` with GHDL and Python 3. Port B uses
+`bash platforms/wing_trion/tests/run.sh <stage> [<fabric-ID stage>]` with GHDL and Python 3. Port B uses
 independent 49.152/50 MHz clocks and asynchronous sync stimulus, real TDM
 and RMII framing with CRC, a changing word for every channel/sample, and
 reset during traffic. After sustained playback the bench also stops audio

@@ -3,6 +3,7 @@ set -euo pipefail
 
 test_dir=$(cd "$(dirname "$0")" && pwd)
 stage=$(cd "${1:?Pass a WING project directory from generate.py}" && pwd)
+fabric_id=${2:+$(cd "$2" && pwd)}  # Optional fabric-ID stage from generate_id.py.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
@@ -14,6 +15,12 @@ ghdl -a --std=08 -frelaxed "${sources[@]}" "$test_dir"/soc_stub.vhd "$test_dir"/
 for bench in tb_dsp_spi tb_routing_wb tb_sport_frame tb_wing_pads tb_wing_clocks; do
     ghdl --elab-run --std=08 -frelaxed "$bench" --assert-level=error --ieee-asserts=disable
 done
+# Every pad against the stock image; idle levels from tb_wing_pads before its first CSR write.
+printf '$ version 1.1\n/tb_wing_pads/idle_done\n/tb_wing_pads/dut/*\n' > pads.opt
+ghdl --elab-run --std=08 -frelaxed tb_wing_pads --assert-level=error --ieee-asserts=disable \
+    --read-wave-opt=pads.opt --vcd=pads.vcd > /dev/null
+python3 "$test_dir/check_stock_pads.py" "$stage" pads.vcd
+if [[ -n $fabric_id ]]; then python3 "$test_dir/check_stock_pads.py" "$fabric_id"; fi
 cat > reset.opt <<'EOF'
 $ version 1.1
 /tb_aes50_b_cdc/reset_check

@@ -14,6 +14,8 @@ architecture sim of tb_wing_pads is
     signal clk_audio, clk_rmii, clk_ref : std_logic := '0';
     signal w9, l5, a_d, a_de, b_d, b_de, mdc, mdio_pad : std_logic;
     signal done : boolean := false;
+    -- Rises at the first CSR write; check_stock_pads.py reads every pad before it.
+    signal idle_done : std_logic := '0';
 begin
     clk_audio <= not clk_audio after 10.172526 ns when not done;
     clk_rmii <= not clk_rmii after 10 ns when not done;
@@ -55,6 +57,7 @@ begin
             expect(false, false, false, "before wing_io_enable");
             assert mdc = '0' and mdio_pad = '0' report "MDC/MDIO not low before the host writes" severity failure;
         end loop;
+        idle_done <= '1';
         -- MDC (AA10) and MDIO (AB10) follow wing_mdio bits 0 and 1.
         mdio <= "01";
         wait until falling_edge(clk_audio);

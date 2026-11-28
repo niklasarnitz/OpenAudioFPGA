@@ -71,6 +71,28 @@ PORT_B = {
 # Stock creg0 bits 15/16: plain outputs, low until written; its host bit-bangs
 # a clause-22 write to PHY address 0 on them and never reads MDIO back.
 MDIO = {"phy_mdc": ("AA10", "GPIOB_TXN26", "mdio(0)"), "phy_mdio": ("AB10", "GPIOB_TXP26", "mdio(1)")}
+# Stock outputs (static OE, DS 1, slew, no pull) with no function here, driven
+# at the level stock holds from configuration until its host writes. Levels
+# are from the full stock-model simulation (pinverify RESULTS.md, "Stock pads
+# driven by stock but left undriven by us"); without this they would float to
+# the global weak pull-up. AB9 is a stock Port-C FF, not a DSP reset. Not
+# driven: stock clock outputs, the input-dependent F10/N4/Y6 and A17/E15/P3,
+# whose level differs between the two stock simulation runs.
+STOCK_IDLE = {ball: (resource, level) for level, pads in ((0, {
+    "A16": "GPIOT_RXP20", "A18": "GPIOR_167", "A19": "GPIOR_169", "AA16": "GPIOB_RXP20", "AA5": "GPIOB_TXP08",
+    "AA6": "GPIOB_TXN14", "AA8": "GPIOB_TXN22", "AA9": "GPIOB_TXN24", "AB3": "GPIOB_TXP07", "AB4": "GPIOB_TXN07",
+    "AB5": "GPIOB_TXN08", "AB6": "GPIOB_TXP14", "AB8": "GPIOB_TXP22", "AB9": "GPIOB_TXP24", "B17": "GPIOT_RXN21",
+    "C18": "GPIOR_166", "C22": "GPIOR_182", "D14": "GPIOT_RXN19", "E19": "GPIOR_170", "E5": "GPIOL_162",
+    "F13": "GPIOT_RXP14", "G12": "GPIOT_RXN08", "G14": "GPIOT_RXP16", "G15": "GPIOT_RXP24", "G5": "GPIOL_147",
+    "H12": "GPIOT_RXP08", "H13": "GPIOT_RXP12", "H14": "GPIOT_RXN16", "H7": "GPIOT_TXN15", "J5": "GPIOL_85",
+    "K6": "GPIOL_77", "L3": "GPIOL_73", "L4": "GPIOL_74", "M15": "GPIOR_186", "N5": "GPIOL_53", "N7": "GPIOL_40",
+    "P1": "GPIOL_52", "P2": "GPIOL_50", "P5": "GPIOL_47", "R1": "GPIOL_49", "T12": "GPIOB_RXN09",
+    "U11": "GPIOB_RXP06", "U14": "GPIOB_RXN18", "V10": "GPIOB_TXN25", "V14": "GPIOB_RXP19", "W12": "GPIOB_RXN08",
+    "W4": "GPIOB_TXN03", "Y1": "GPIOB_TXN05"}), (1, {
+    # H6: the XMOS reset (active low), released; the others carry no known role.
+    "AA1": "GPIOB_TXP05", "AA13": "GPIOB_RXN10", "AB12": "GPIOB_RXN05", "C15": "GPIOT_RXN23", "H6": "GPIOL_123",
+    "K15": "GPIOR_188", "L15": "GPIOR_187", "M7": "GPIOL_58", "N2": "GPIOL_63", "R12": "GPIOB_RXP09",
+    "U9": "GPIOB_TXP23", "W10": "GPIOB_TXP25", "W11": "GPIOB_RXP03", "W15": "GPIOB_RXN29"})) for ball, resource in pads.items()}
 
 
 def emit_top(out, profile, count):
@@ -80,7 +102,7 @@ def emit_top(out, profile, count):
     def pin(name, mode, location, signal):
         ball, resource = location
         assert name not in pins and all(ball != p[1] and resource != p[2] for p in pins.values()), name
-        assert ball not in {"AB9", "A6", "D10"}
+        assert ball not in {"A6", "D10"}
         assert ball not in {"T6", "R7"} or mode == "in"
         pins[name] = (mode, ball, resource)
         if mode in ("clkout", "pllin"):
@@ -117,6 +139,8 @@ def emit_top(out, profile, count):
         pin(name, "clkout", location, None)
     for name, (ball, resource, signal) in MDIO.items():
         pin(name, "out", (ball, resource), signal)
+    for ball, (resource, level) in STOCK_IDLE.items():
+        pin(f"stock_idle_{ball.lower()}", "out", (ball, resource), f"'{level}'")
     for name, (mode, ball, resource, signal) in PORT_B.items():
         # Profile 0 retains the exact same physical clock and stimulus pads.
         if not count and mode == "out":
@@ -226,7 +250,8 @@ def emit_efinity(out, pins, sources, plls=PLLS):
                           is_register="false", ddio_type="none")
         if mode != "in":
             ET.SubElement(io, "efxpt:output_config", name=name + "_out" if mode == "inout" else name,
-                          register_option="none", clock_name="", drive_strength="1", tied_option="none", ddio_type="none")
+                          register_option="none", clock_name="", is_slew_rate="true", drive_strength="1",
+                          tied_option="none", ddio_type="none")
         if mode == "inout":
             ET.SubElement(io, "efxpt:output_enable_config", name=name + "_oe", is_register="false")
     ET.SubElement(gpio, "efxpt:global_unused_config", state="input with weak pullup")

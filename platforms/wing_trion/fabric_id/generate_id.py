@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT))
-from platforms.wing_trion.generate import HOST, PLLS, PORT_B, emit_efinity
+from platforms.wing_trion.generate import HOST, MDIO, PLLS, PORT_B, STOCK_IDLE, emit_efinity
 from migen import Case, Cat, ClockDomain, If, Module, Record, Signal
 from migen.genlib.cdc import MultiReg
 from migen.fhdl import verilog
@@ -26,18 +26,24 @@ COUNTERS = {0x1824: ("clk_audio_count", CLOCK), 0x1828: ("clk_ref_count", REFERE
 # Same PLL settings as the product image; only R2's own rate is needed here.
 FABRIC_PLLS = {"pll_audio": PLLS["pll_audio"], "pll_ref": {**PLLS["pll_ref"], "outputs": {"clk_ref": (1, 8)}}}
 IMAGE = "wing-fpga.hex.bin"
-# W9, L5 and the Port B sync D/DE pads are constant low, which is the stock
-# image's level until its host sets the matching control bits and the
-# product image's level until wing_io_enable.
+# W9, L5, the Port B sync D/DE pads and MDC/MDIO are constant low, which is
+# the stock image's level until its host sets the matching control bits and
+# the product image's level until wing_io_enable/wing_mdio. The product
+# image's other stock-idle pads keep the same constant level.
 FIXED = ("phy_ab_reset_n", "phy_l5_reset_n", "phy_b_txen", "sync_b_a_d", "sync_b_a_de", "sync_b_b_d",
-         "sync_b_b_de")
+         "sync_b_b_de", *MDIO, *(f"stock_idle_{b.lower()}" for b, (_, level) in STOCK_IDLE.items() if not level))
 # The four active-low DSP resets (U12, B14, A9, A2) are constant high: stock
 # releases them from configuration on and only its host pulses them low.
-HIGH = tuple(f"dsp{n}_reset_n" for n in range(1, 5))
+HIGH = (*(f"dsp{n}_reset_n" for n in range(1, 5)),
+        *(f"stock_idle_{b.lower()}" for b, (_, level) in STOCK_IDLE.items() if level))
 PIN_SCHEMA = {ref: ("pllin", ball, resource) for ref, ball, resource in (p["ref"] for p in FABRIC_PLLS.values())}
 PIN_SCHEMA.update(HOST)
-for name in (*FIXED, "sync_b_a_observe", "sync_b_b_observe"):
+for name in (*(n for n in FIXED if n in PORT_B), "sync_b_a_observe", "sync_b_b_observe"):
     PIN_SCHEMA[name] = PORT_B[name][:3]
+for name, (ball, resource, _) in MDIO.items():
+    PIN_SCHEMA[name] = ("out", ball, resource)
+for ball, (resource, _) in STOCK_IDLE.items():
+    PIN_SCHEMA[f"stock_idle_{ball.lower()}"] = ("out", ball, resource)
 for dsp in json.loads((ROOT / "consoles/wing/profile-tdm16.json").read_text())["dsp"]:
     PIN_SCHEMA[f"dsp{dsp['id']}_reset_n"] = ("out", *dsp["reset_n"])
     # As stock and the product image: R2 on every DSP CLKIN (DS 3, slew).

@@ -178,6 +178,12 @@ the same pads low until its host sets control-register bits 30 (W9), 28 (Port
 B enable) and 31 (L5); its host releases L5, waits 20 ms, releases W9 and
 waits another 20 ms. The host sets `wing_io_enable` only after it has verified
 the fabric identity. The fabric-ID image drives all six pads constant low.
+AB12 and AA13 are fixed-OE outputs at 1 that go low while side A
+(T4) or side B (AA12) transmits: the stock image drives them from FFs on the
+same edge as T4/AA12 (AB12 low exactly while L6/T4 transmits, simulated from
+the raw bitstream), and the fabric-ID image holds both at 1. Their role,
+active-low receiver enables of the opposite pair that feeds R7/T6, is
+inferred from the stock logic and not verified on the board.
 Once enabled, each sync D starts one 50 MHz cycle (20 ns) after its DE rises
 and drops together with it: like the stock image, which gates D with a copy
 of DE registered on the RMII clock, the WING patch of the AES50 core does the
@@ -200,7 +206,7 @@ is never read back, so the pad has no input path.
 
 Pad electrical settings follow the stock PCR: every data output is DS 1 with
 slew-rate control, every clock output DS 3 with slew-rate control, and inputs
-have no pull (except the J2/V6 selects, which keep a weak pull-up). The 62
+have no pull (except the J2/V6 selects, which keep a weak pull-up). The 60
 pads that stock drives at a static level from configuration but that have no
 function here (`STOCK_IDLE` in `generate.py`, AB9 among them) are fixed-OE
 outputs at that level in both images instead of floating to the global weak

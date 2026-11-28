@@ -66,6 +66,12 @@ PORT_B = {
     "sync_b_a_de": ("out", "T4", "GPIOL_13", "sync_a_de(0) and io_enable(1)"),
     "sync_b_b_d": ("out", "K7", "GPIOL_76", "sync_b_tx(0) and io_enable(1)"),
     "sync_b_b_de": ("out", "AA12", "GPIOB_RXP05", "sync_b_de(0) and io_enable(1)"),
+    # Stock (stocksim RESULTS.md row 4): FFs on the same edge as T4/AA12, AB12
+    # low exactly while side A transmits, AA13 low while side B transmits,
+    # high otherwise. Inferred active-low receiver enables of the opposite
+    # pair (the stock FSM reads R7 while A drives); not board-verified.
+    "sync_b_b_re_n": ("out", "AB12", "GPIOB_RXN05", "not (sync_a_de(0) and io_enable(1))"),
+    "sync_b_a_re_n": ("out", "AA13", "GPIOB_RXN10", "not (sync_b_de(0) and io_enable(1))"),
     # Stock creg0 bit 31: low from configuration, released 20 ms before W9.
     # Second PHY reset candidate; which PHY it serves is not established.
     "phy_l5_reset_n": ("out", "L5", "GPIOL_71", "io_enable(2)"),
@@ -92,7 +98,7 @@ STOCK_IDLE = {ball: (resource, level) for level, pads in ((0, {
     "U11": "GPIOB_RXP06", "U14": "GPIOB_RXN18", "V10": "GPIOB_TXN25", "V14": "GPIOB_RXP19", "W12": "GPIOB_RXN08",
     "W4": "GPIOB_TXN03", "Y1": "GPIOB_TXN05"}), (1, {
     # H6: the XMOS reset (active low), released; the others carry no known role.
-    "AA1": "GPIOB_TXP05", "AA13": "GPIOB_RXN10", "AB12": "GPIOB_RXN05", "C15": "GPIOT_RXN23", "H6": "GPIOL_123",
+    "AA1": "GPIOB_TXP05", "C15": "GPIOT_RXN23", "H6": "GPIOL_123",
     "K15": "GPIOR_188", "L15": "GPIOR_187", "M7": "GPIOL_58", "N2": "GPIOL_63", "R12": "GPIOB_RXP09",
     "U9": "GPIOB_TXP23", "W10": "GPIOB_TXP25", "W11": "GPIOB_RXP03", "W15": "GPIOB_RXN29"})) for ball, resource in pads.items()}
 
@@ -146,7 +152,7 @@ def emit_top(out, profile, count):
     for name, (mode, ball, resource, signal) in PORT_B.items():
         # Profile 0 retains the exact same physical clock and stimulus pads.
         if not count and mode == "out":
-            signal = "'0'"
+            signal = "'1'" if name.endswith("_re_n") else "'0'"
         if not count and mode == "in":
             signal = name + "_unused"
         pin(name, mode, (ball, resource), signal)

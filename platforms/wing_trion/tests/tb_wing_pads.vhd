@@ -12,7 +12,7 @@ end entity;
 
 architecture sim of tb_wing_pads is
     signal clk_audio, clk_rmii, clk_ref : std_logic := '0';
-    signal w9, l5, a_d, a_de, b_d, b_de, mdc, mdio_pad : std_logic;
+    signal w9, l5, a_d, a_de, b_d, b_de, mdc, mdio_pad, ab12, aa13 : std_logic;
     signal done : boolean := false;
     -- Rises at the first CSR write; check_stock_pads.py reads every pad before it.
     signal idle_done : std_logic := '0';
@@ -33,7 +33,8 @@ begin
             phy_b_dv => '0', phy_b_rxd0 => '0', phy_b_rxd1 => '0',
             sync_b_a_observe => '0', sync_b_b_observe => '0',
             phy_ab_reset_n => w9, phy_l5_reset_n => l5, sync_b_a_d => a_d, sync_b_a_de => a_de,
-            sync_b_b_d => b_d, sync_b_b_de => b_de, phy_mdc => mdc, phy_mdio => mdio_pad);
+            sync_b_b_d => b_d, sync_b_b_de => b_de, sync_b_b_re_n => ab12, sync_b_a_re_n => aa13,
+            phy_mdc => mdc, phy_mdio => mdio_pad);
 
     process
         procedure expect(w9_on, sync_on, l5_on : boolean; what : string) is
@@ -48,8 +49,12 @@ begin
             assert (sync_on and (a_de = '0' or a_de = '1')) or (not sync_on and a_de = '0') report what & ": T4" severity failure;
             assert (sync_on and (b_d = '0' or b_d = '1')) or (not sync_on and b_d = '0') report what & ": K7" severity failure;
             assert (sync_on and (b_de = '0' or b_de = '1')) or (not sync_on and b_de = '0') report what & ": AA12" severity failure;
+            -- Stock: AB12 low exactly while T4 (side A) transmits, AA13 while AA12 (side B) does.
+            assert ab12 = not a_de and aa13 = not b_de report what & ": AB12/AA13 do not mirror T4/AA12" severity failure;
         end;
         alias core_phy_reset is <<signal .tb_wing_pads.dut.phy_reset : std_logic_vector(0 downto 0)>>;
+        alias core_a_de is <<signal .tb_wing_pads.dut.sync_a_de : std_logic_vector(0 downto 0)>>;
+        alias core_b_de is <<signal .tb_wing_pads.dut.sync_b_de : std_logic_vector(0 downto 0)>>;
     begin
         -- Power-up, fabric/route reset release and running AES50 framing.
         for i in 1 to 2000 loop
@@ -81,6 +86,23 @@ begin
         io_enable <= "010";
         wait until falling_edge(clk_audio);
         expect(false, true, false, "sync enabled");
+        -- Force each side's core DE: its receiver-enable pad goes low only
+        -- while that side transmits, and only once the sync pads are enabled.
+        core_a_de <= force "1";
+        core_b_de <= force "0";
+        wait until falling_edge(clk_audio);
+        assert a_de = '1' and ab12 = '0' and aa13 = '1' report "side A transmits: T4 1, AB12 0, AA13 1" severity failure;
+        core_a_de <= force "0";
+        core_b_de <= force "1";
+        wait until falling_edge(clk_audio);
+        assert b_de = '1' and ab12 = '1' and aa13 = '0' report "side B transmits: AA12 1, AB12 1, AA13 0" severity failure;
+        io_enable <= "000";
+        wait until falling_edge(clk_audio);
+        assert b_de = '0' and ab12 = '1' and aa13 = '1' report "AB12/AA13 must stay high until wing_io_enable" severity failure;
+        core_a_de <= release;
+        core_b_de <= release;
+        io_enable <= "010";
+        wait until falling_edge(clk_audio);
         io_enable <= "100";
         wait until falling_edge(clk_audio);
         expect(false, false, true, "L5 enabled");
@@ -90,7 +112,7 @@ begin
         io_enable <= "000";
         wait until falling_edge(clk_audio);
         expect(false, false, false, "cleared");
-        report "W9, L5 and Port B sync pads driven low until wing_io_enable, independent bits, low after clear; MDC/MDIO follow wing_mdio";
+        report "W9, L5 and Port B sync pads driven low until wing_io_enable, independent bits, low after clear; AB12/AA13 mirror T4/AA12; MDC/MDIO follow wing_mdio";
         done <= true;
         wait;
     end process;

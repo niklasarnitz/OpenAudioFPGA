@@ -34,11 +34,13 @@ FIXED = ("phy_ab_reset_n", "phy_l5_reset_n", "phy_b_txen", "sync_b_a_d", "sync_b
          "sync_b_b_de", *MDIO, *(f"stock_idle_{b.lower()}" for b, (_, level) in STOCK_IDLE.items() if not level))
 # The four active-low DSP resets (U12, B14, A9, A2) are constant high: stock
 # releases them from configuration on and only its host pulses them low.
-HIGH = (*(f"dsp{n}_reset_n" for n in range(1, 5)),
+# AB12/AA13 (Port B sync receiver enables, active low) stay at stock's idle 1:
+# this image never transmits sync.
+HIGH = (*(f"dsp{n}_reset_n" for n in range(1, 5)), "sync_b_b_re_n", "sync_b_a_re_n",
         *(f"stock_idle_{b.lower()}" for b, (_, level) in STOCK_IDLE.items() if level))
 PIN_SCHEMA = {ref: ("pllin", ball, resource) for ref, ball, resource in (p["ref"] for p in FABRIC_PLLS.values())}
 PIN_SCHEMA.update(HOST)
-for name in (*(n for n in FIXED if n in PORT_B), "sync_b_a_observe", "sync_b_b_observe"):
+for name in (*(n for n in (*FIXED, *HIGH) if n in PORT_B), "sync_b_a_observe", "sync_b_b_observe"):
     PIN_SCHEMA[name] = PORT_B[name][:3]
 for name, (ball, resource, _) in MDIO.items():
     PIN_SCHEMA[name] = ("out", ball, resource)

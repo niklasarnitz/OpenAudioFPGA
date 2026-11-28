@@ -76,8 +76,14 @@
 #define WING_AUDIO_VALID_CSR	0x181cu
 #define WING_IO_ENABLE_CSR	0x1820u	/* W9, Port B sync, L5 pad enables, bits 0-2 */
 /* 0x1824..0x1830: read-only clock counters (capability bit 5) */
+#define WING_AUDIO_COUNT_CSR	0x1824u
+#define WING_REF_COUNT_CSR	0x1828u
 #define WING_MDIO_CSR		0x1834u	/* MDC bit 0, MDIO bit 1 (capability bit 6) */
-#define WING_CAPS		0x7fu
+/* Local converters (capability bit 7): stock creg0 bits 6, 8, 12, 18, 25, 26 and bank 3. */
+#define WING_ADDA_CSR		0x1838u
+#define WING_ADDA_MASK		0x06041140u
+#define WING_HA_CSR		0x183cu
+#define WING_CAPS		0xffu
 #define WING_ROUTE_BASE		0x80000000u
 #define WING_ROUTES		768u
 
@@ -257,9 +263,11 @@ int spibone_write_locked(struct spibone *sb, u32 addr, u32 val)
 			if ((addr & 3) || val > WING_ROUTES)
 				return -EINVAL;
 		} else if (addr != WING_RESET_CSR && addr != WING_AUDIO_ENABLE_CSR && addr != WING_AUDIO_VALID_CSR &&
-			   addr != WING_IO_ENABLE_CSR && addr != WING_MDIO_CSR) {
+			   addr != WING_IO_ENABLE_CSR && addr != WING_MDIO_CSR && addr != WING_ADDA_CSR &&
+			   addr != WING_HA_CSR) {
 			return -EACCES;
-		} else if (val & ~(addr == WING_IO_ENABLE_CSR ? 7u : addr == WING_MDIO_CSR ? 3u : 15u)) {
+		} else if (val & ~(addr == WING_IO_ENABLE_CSR ? 7u : addr == WING_MDIO_CSR ? 3u :
+				   addr == WING_ADDA_CSR ? WING_ADDA_MASK : addr == WING_HA_CSR ? 0x1fu : 15u)) {
 			return -EINVAL;
 		}
 		ret = wing_check_live(sb, sb->wing_build_id);
@@ -694,7 +702,9 @@ static long spibone_ioctl(struct file *f, unsigned int cmd, unsigned long arg)
 		if (copy_from_user(&x, uarg, sizeof(x)))
 			return -EFAULT;
 #ifdef WING_FABRIC_ID_ONLY
-		if ((x.addr & 3) || x.addr < WING_MAGIC_CSR || x.addr > WING_STATUS_CSR)
+		/* The identity loader reads exactly five ID words and the E3/R2 counters. */
+		if (((x.addr & 3) || x.addr < WING_MAGIC_CSR || x.addr > WING_STATUS_CSR) &&
+		    x.addr != WING_AUDIO_COUNT_CSR && x.addr != WING_REF_COUNT_CSR)
 			return -EACCES;
 #endif
 		ret = spibone_read(sb, x.addr, &x.val);

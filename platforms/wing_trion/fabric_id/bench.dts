@@ -1,7 +1,6 @@
 /* Reuse the passive USB/UART topology; add only the configuration link. */
 #include "wing-t55-diag.dts"
 #include <dt-bindings/gpio/gpio.h>
-#include "imx6dl-wing-t55.dtsi"
 
 / {
 	model = "Behringer WING Compact T55 (Fabric Identity Bench)";
@@ -10,15 +9,30 @@
 &ecspi2 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&pinctrl_ecspi2 &pinctrl_t55_cs &pinctrl_fpga_ctrl>;
-	/delete-node/ dsp@0;
+	/* Do not inherit product ECSPI2 children, selects or pin mux (SS3). */
+	cs-gpios = <&gpio2 27 GPIO_ACTIVE_LOW>, <&gpio2 26 GPIO_ACTIVE_LOW>;
 	config@0 {
 		compatible = "rohm,dh2228fv"; /* only passive SPI_NO_CS, by the bound loader */
 		reg = <0>;
 		spi-max-frequency = <2000000>;
 	};
+	fpga@1 {
+		compatible = "openmixer,wing-spibone";
+		reg = <1>;
+		spi-max-frequency = <2000000>;
+		spi-cs-setup-delay-ns = <300>;
+		spi-cs-hold-delay-ns = <300>;
+		spi-cs-inactive-delay-ns = <300>;
+	};
 };
 
 &iomuxc {
+	pinctrl_t55_cs: t55csgrp {
+		fsl,pins = <
+			MX6QDL_PAD_EIM_RW__GPIO2_IO26 0x1b0b0
+			MX6QDL_PAD_EIM_LBA__GPIO2_IO27 0x1b0b0
+		>;
+	};
 	pinctrl_ecspi2: ecspi2grp {
 		fsl,pins = <
 			MX6QDL_PAD_EIM_CS0__ECSPI2_SCLK 0x1b0b0
@@ -32,4 +46,15 @@
 			MX6QDL_PAD_DISP0_DAT5__GPIO4_IO26 0x4001b008 /* CDONE */
 		>;
 	};
+};
+
+&gpio2 {
+	gpio-line-names = "", "", "", "", "", "", "", "",
+			  "", "", "", "", "", "", "", "", "", "T55_CRESET_N";
+};
+
+&gpio4 {
+	gpio-line-names = "", "", "", "", "", "", "", "",
+			  "", "", "", "", "", "", "", "",
+			  "", "", "", "", "", "", "", "", "", "", "T55_CDONE";
 };

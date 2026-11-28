@@ -96,7 +96,11 @@ entity openaudio_core is
 		G_FS_ADVANCE			: natural range 0 to 511 := 3;
 		G_FRAME_ROUTES : natural := 0;
 		G_DSP_LANES : positive := 1;
-		G_DSP_RX_USED, G_DSP_TX_USED : std_logic_vector(15 * G_DSP_LANES - 1 downto 0) := (others => '0')
+		G_DSP_RX_USED, G_DSP_TX_USED : std_logic_vector(15 * G_DSP_LANES - 1 downto 0) := (others => '0');
+		-- WING Compact local converters in the frame matrix: 24 sources
+		-- (capture 468 .. 491, source IDs 469 .. 492) and 10 destinations
+		-- (468 .. 477), after the reserved AES50 A/B/C ranges.
+		G_LOCAL_IO : boolean := false
 	);
 	port (
 		-- audio clocks
@@ -117,6 +121,12 @@ entity openaudio_core is
 		frame_status_extra_i : in std_logic := '0'; -- benchmark observation only
 		wing_io_enable_o : out std_logic_vector(2 downto 0); -- WING pad enable CSR, power-up 0
 		wing_mdio_o : out std_logic_vector(1 downto 0); -- WING MDC/MDIO bit-bang CSR, power-up 0
+		wing_adda_o : out std_logic_vector(26 downto 0); -- WING converter control CSR, power-up 0
+		wing_ha_o : out std_logic_vector(4 downto 0); -- WING SS3/converter select CSR, power-up 0
+		-- G_LOCAL_IO: one ADC frame (lane * 8 + slot) in, DAC words (lane * 2 + right) out,
+		-- Q4.28, clk_fs1024_i domain (see consoles/wing/wing_adda.vhd)
+		local_adc_i : in std_logic_vector(24 * 32 - 1 downto 0) := (others => '0');
+		local_dac_o : out std_logic_vector(10 * 32 - 1 downto 0);
 		-- WING clock counters (BCLK, RMII, R2 reference, audio from MSB), clk_fs1024_i domain
 		wing_clock_counts_i : in std_logic_vector(127 downto 0) := (others => '0');
 
@@ -254,6 +264,8 @@ architecture rtl of openaudio_core is
 			wing_reset_release, wing_audio_enable, wing_audio_valid : out std_logic_vector(3 downto 0);
 			wing_io_enable : out std_logic_vector(2 downto 0);
 			wing_mdio : out std_logic_vector(1 downto 0);
+			wing_adda : out std_logic_vector(26 downto 0);
+			wing_ha : out std_logic_vector(4 downto 0);
 			wing_clk_audio_count, wing_clk_ref_count, wing_clk_rmii_count, wing_dsp_bclk_count : in std_logic_vector(31 downto 0);
 			routing_wb_adr		: out std_logic_vector(29 downto 0);
 			routing_wb_dat_w	: out std_logic_vector(31 downto 0);
@@ -416,6 +428,8 @@ begin
 			wing_audio_valid => dsp_audio_valid_o,
 			wing_io_enable => wing_io_enable_o,
 			wing_mdio => wing_mdio_o,
+			wing_adda => wing_adda_o,
+			wing_ha => wing_ha_o,
 			wing_clk_audio_count => wing_clock_counts_i(31 downto 0),
 			wing_clk_ref_count => wing_clock_counts_i(63 downto 32),
 			wing_clk_rmii_count => wing_clock_counts_i(95 downto 64),
@@ -451,6 +465,7 @@ begin
 	-- TDM8 receivers -> audio RAM -> routing -> TDM8 senders
 	------------------------------------------------------------------------
 	legacy_matrix : if G_FRAME_ROUTES = 0 generate
+	local_dac_o <= (others => '0');
 	gen_ext_in : for i in 0 to G_TDM_LINES_IN - 1 generate
 		gen_pin : if not is_aes50_line(i) and not is_aes67_line(i) generate
 			tdm_rx(i) <= tdm_i(i);
@@ -555,17 +570,28 @@ begin
 	attribute async_reg : boolean;
 	attribute async_reg of good_m, good_s : signal is true;
 		signal aes_in, aes_out, aes_out_hold, aes_in_valid : std_logic_vector(C_AES_LANES - 1 downto 0);
+		-- Local converter words move in a window no TDM endpoint uses: phase
+		-- 612 .. 635 is cycle 100 .. 123 of an AES slot (128 cycles) and 36 ..
+		-- 59 of a SPORT slot (64), after both endpoints' RAM accesses.
+		constant C_LOCAL : natural := 468;
+		constant C_LOCAL_PHASE : natural := 612;
+		signal local_wr, local_rd, local_rd_d : std_logic := '0';
+		signal local_idx, local_idx_d : natural range 0 to 23 := 0;
+		signal local_dac : std_logic_vector(10 * 32 - 1 downto 0) := (others => '0');
 		function port_index(idx : natural) return natural is
 		begin
 			if idx = 0 then return 1; elsif idx = 1 then return 0; else return 2; end if;
 		end;
-		function endpoint(idx : integer) return boolean is
+		-- RAM index of a routable source (capture, source ID - 1) or destination.
+		function endpoint(idx : integer; source : boolean) return boolean is
 		begin
 			return (idx >= 0 and idx < 64) or (idx >= 104 and idx < 154) or
 			       (idx >= 204 and idx < 236) or (idx >= 308 and idx < C_DSP_CHANNELS) or
 			       (G_AES50_PORTS > 0 and idx >= 372 and idx < 420) or
 			       (G_AES50_PORTS > 1 and idx >= 324 and idx < 372) or
-			       (G_AES50_PORTS > 2 and idx >= 420 and idx < 468);
+			       (G_AES50_PORTS > 2 and idx >= 420 and idx < 468) or
+			       (G_LOCAL_IO and source and idx >= C_LOCAL and idx < C_LOCAL + 24) or
+			       (G_LOCAL_IO and not source and idx >= C_LOCAL and idx < C_LOCAL + 10);
 		end;
 		function aes_slots return std_logic_vector is
 			variable v : std_logic_vector(15 * C_AES_LANES - 1 downto 0);
@@ -590,6 +616,7 @@ begin
 	begin
 		assert not G_AES67 and G_AES50_FIRST_LINE = 0 and G_AES50_PORTS <= 3 severity failure;
 		assert C_SCAN_END + 2 < (1024 - 128) severity failure;
+		assert not G_LOCAL_IO or (G_DSP_LANES <= 36 and C_SCAN_FIRST <= C_LOCAL_PHASE) severity failure;
 		assert G_DSP_LANES = G_DSP_RX_USED'length / 15 and G_DSP_RX_USED'length = G_DSP_TX_USED'length severity failure;
 		soc_clk <= clk_fs1024_i;
 		matrix_clk <= clk_fs1024_i;
@@ -643,9 +670,18 @@ begin
 		                       frames > 0 and audio_rst = '0' else '0';
 		channel_idx <= std_logic_vector(resize(phase - C_SCAN_FIRST, C_ADDR_WIDTH)) when frame_scan = '1' else (others => '0');
 		cap_bank <= not bank when phase < C_SCAN_FIRST else bank;
-		cap_wa <= cap_bank & std_logic_vector(dsp_wa) when dsp_wr = '1' else cap_bank & std_logic_vector(aes_wa);
-		cap_we <= dsp_wr or aes_wr;
-		capture_data <= dsp_data when dsp_wr = '1' else aes_data;
+		-- Local sources: this frame's capture bank, read by the next scan.
+		local_wr <= '1' when G_LOCAL_IO and phase >= C_LOCAL_PHASE and phase < C_LOCAL_PHASE + 24 and
+		                     audio_rst = '0' else '0';
+		local_rd <= '1' when G_LOCAL_IO and phase >= C_LOCAL_PHASE and phase < C_LOCAL_PHASE + 10 and
+		                     audio_rst = '0' else '0';
+		local_idx <= to_integer(phase - C_LOCAL_PHASE) when phase >= C_LOCAL_PHASE and phase < C_LOCAL_PHASE + 24 else 0;
+		cap_wa <= cap_bank & std_logic_vector(dsp_wa) when dsp_wr = '1' else
+		          cap_bank & std_logic_vector(to_unsigned(C_LOCAL + local_idx, 9)) when local_wr = '1' else
+		          cap_bank & std_logic_vector(aes_wa);
+		cap_we <= dsp_wr or aes_wr or local_wr;
+		capture_data <= dsp_data when dsp_wr = '1' else
+		                local_adc_i(32 * local_idx + 31 downto 32 * local_idx) when local_wr = '1' else aes_data;
 		cap_ra <= not bank & std_logic_vector(unsigned(ram_rd_addr(8 downto 0)) - 1);
 		capture_ram : entity work.audiomatrix_ram
 			generic map (32, 1024, 10)
@@ -654,11 +690,14 @@ begin
 		dsp_next <= '1' when phase >= 960 else '0';
 		aes_next <= '1' when phase >= 896 else '0';
 		play_bank <= bank xor dsp_next when dsp_rd = '1' else bank xor aes_next;
-		play_ra <= play_bank & std_logic_vector(dsp_ra) when dsp_rd = '1' else play_bank & std_logic_vector(aes_ra);
+		play_ra <= play_bank & std_logic_vector(dsp_ra) when dsp_rd = '1' else
+		           bank & std_logic_vector(to_unsigned(C_LOCAL + local_idx, 9)) when local_rd = '1' else
+		           play_bank & std_logic_vector(aes_ra);
+		local_dac_o <= local_dac;
 		dsp_play_valid <= '1' when frames = 2 or (frames = 1 and dsp_next = '1') else '0';
 		aes_play_valid <= '1' when frames = 2 or (frames = 1 and aes_next = '1') else '0';
 		play_wa <= not bank & std_logic_vector(dest_d2(8 downto 0));
-		play_we <= enable_d2 and not audio_rst when endpoint(to_integer(dest_d2)) else '0';
+		play_we <= enable_d2 and not audio_rst when endpoint(to_integer(dest_d2), false) else '0';
 		routed_data <= source_data when source_valid = '1' else (others => '0');
 		playback_ram : entity work.audiomatrix_ram
 			generic map (32, 1024, 10)
@@ -669,7 +708,19 @@ begin
 			if rising_edge(matrix_clk) then
 				good_m <= port_good;
 				good_s <= good_m;
+				local_rd_d <= local_rd;
+				local_idx_d <= local_idx;
+				-- Playback RAM data one cycle after the address; silence until
+				-- a whole routed frame exists, as for the SPORT and AES50 lanes.
+				if local_rd_d = '1' then
+					if frames = 2 then
+						local_dac(32 * local_idx_d + 31 downto 32 * local_idx_d) <= playback_data;
+					else
+						local_dac(32 * local_idx_d + 31 downto 32 * local_idx_d) <= (others => '0');
+					end if;
+				end if;
 				if audio_rst = '1' then
+					local_dac <= (others => '0');
 					phase <= (others => '0'); bank <= '0'; frames <= 0;
 					enable_d1 <= '0'; enable_d2 <= '0'; good_frame <= (others => '0');
 				else
@@ -681,7 +732,7 @@ begin
 					end if;
 					dest_d1 <= unsigned(channel_idx); dest_d2 <= dest_d1;
 					enable_d1 <= frame_scan; enable_d2 <= enable_d1;
-					if unsigned(ram_rd_addr) > 0 and endpoint(to_integer(unsigned(ram_rd_addr)) - 1) then source_valid <= '1';
+					if unsigned(ram_rd_addr) > 0 and endpoint(to_integer(unsigned(ram_rd_addr)) - 1, true) then source_valid <= '1';
 					else source_valid <= '0'; end if;
 				end if;
 			end if;

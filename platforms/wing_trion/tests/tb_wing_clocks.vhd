@@ -15,22 +15,25 @@ architecture sim of tb_wing_clocks is
     constant AUDIO_HALF : time := 10172526 fs;             -- 49.152 MHz
     constant RMII_HALF : time := 9995002 fs;               -- 50.025 MHz (+500 ppm)
     constant WINDOW : time := 100 us;
-    signal clk_audio, clk_rmii, clk_ref : std_logic := '0';
+    signal clk_audio, clk_adda, clk_rmii, clk_ref : std_logic := '0';
     signal done : boolean := false;
+    signal k8 : std_logic;
 
     function count(n : natural) return unsigned is
     begin
         return unsigned(clock_counts(32*n + 31 downto 32*n));
     end;
 begin
-    clk_audio <= not clk_audio after AUDIO_HALF when not done;
+    -- PLL_TL0 CLKOUT1 (98.304 MHz) and CLKOUT0 (its half), phase-aligned.
+    clk_adda <= not clk_adda after AUDIO_HALF / 2 when not done;
+    clk_audio <= not clk_audio when rising_edge(clk_adda);
     clk_rmii <= not clk_rmii after RMII_HALF when not done;
     -- PLL_BL0 CLKOUT1 (R2) is phase-aligned with CLKOUT0 (2 x R2).
     clk_ref <= not clk_ref when rising_edge(clk_rmii);
 
     dut : entity work.wing_fpga
         port map (
-            clk_audio => clk_audio, clk_rmii => clk_rmii, clk_ref => clk_ref,
+            clk_audio => clk_audio, clk_adda => clk_adda, clk_rmii => clk_rmii, clk_ref => clk_ref,
             host_sck => '0', host_mosi => '0', host_miso_in => '0',
             ctrl_cs_n => '1', dsp_cs_n => '1',
             dsp1_dpi_miso => '0', dsp1_tx_data0 => '0', dsp1_tx_data1 => '0', dsp1_tx_data2 => '0',
@@ -39,7 +42,9 @@ begin
             dsp2_tx_data3 => '0', dsp3_dpi_miso => '0', dsp3_tx_data0 => '0', dsp3_tx_data1 => '0',
             dsp4_dpi_miso => '0', dsp4_tx_data0 => '0', dsp4_tx_data1 => '0',
             phy_b_dv => '0', phy_b_rxd0 => '0', phy_b_rxd1 => '0',
-            sync_b_a_observe => '0', sync_b_b_observe => '0');
+            sync_b_a_observe => '0', sync_b_b_observe => '0',
+            ss3_cs_n => '1', adc_data0 => '0', adc_data1 => '0', adc_data2_in => '0', adda_clk_k8_in => k8,
+            adda_clk_k8_out => k8);
 
     process
         type counts is array (0 to 3) of unsigned(31 downto 0);

@@ -15,6 +15,11 @@ ghdl -a --std=08 -frelaxed "${sources[@]}" "$test_dir"/soc_stub.vhd "$test_dir"/
 for bench in tb_dsp_spi tb_routing_wb tb_sport_frame tb_wing_pads tb_wing_clocks; do
     ghdl --elab-run --std=08 -frelaxed "$bench" --assert-level=error --ieee-asserts=disable
 done
+# Local converters and SS3 against vectors from the stock model (adda-stock.txt, ss3-stock.txt).
+ghdl --elab-run --std=08 -frelaxed tb_wing_adda -gG_TABLE="$test_dir/adda-stock.txt" \
+    --assert-level=error --ieee-asserts=disable
+ghdl --elab-run --std=08 -frelaxed tb_wing_ss3 -gG_TABLE="$test_dir/ss3-stock.txt" \
+    --assert-level=error --ieee-asserts=disable
 # Every pad against the stock image; idle levels from tb_wing_pads before its first CSR write.
 printf '$ version 1.1\n/tb_wing_pads/idle_done\n/tb_wing_pads/dut/*\n' > pads.opt
 ghdl --elab-run --std=08 -frelaxed tb_wing_pads --assert-level=error --ieee-asserts=disable \

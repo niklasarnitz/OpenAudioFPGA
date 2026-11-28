@@ -90,6 +90,8 @@ module tb_identity;
         transaction(1, 32'h1814, 0, 0);
         transaction(1, 32'h1820, 0, 0);
         transaction(1, 32'h182c, 0, 0);
+        transaction(1, 32'h1838, 0, 0); // no product converter or SS3 CSRs
+        transaction(1, 32'h183c, 0, 0);
         // Counters: 49.152 (E3) / 25 (R2) edges per microsecond between equally framed reads.
         compare=0;
         transaction(1, 32'h1824, 1, 0); audio0=got; t_audio=$realtime;

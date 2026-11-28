@@ -15,7 +15,7 @@ if [[ $1 == kernel ]]; then
         tar -xf "/archives/$name"
     done
     dts=linux-6.6.30/arch/arm/boot/dts/nxp/imx
-    cp "$diag/wing-t55-diag.dts" /openwing/configs/imx6dl-wing-t55.dtsi "$dts/"
+    cp "$diag/wing-t55-diag.dts" "$dts/"
     cp "$bench/bench.dts" "$dts/wing-t55-fabric-id.dts"
     spi=linux-6.6.30/drivers/spi
     mkdir "$spi/spibone" kernel

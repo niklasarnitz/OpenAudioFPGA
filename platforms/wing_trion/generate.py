@@ -30,11 +30,14 @@ HOST = {
 # crystal) is the only reference of PLL_BL0 (CLKIN index 2, M 64, N 1, O 8;
 # divider 4: 2 x R2 = 50 MHz RMII, divider 8: R2 for the DSP CLKINs). Both
 # use internal feedback; neither pad can drive a global clock directly.
+# PLL_TL0 CLKOUT1 (divider 3, 98.304 MHz, stock gclk_3) clocks the local
+# converter logic, 2048 ticks per frame (localio RESULTS.md section 4); stock
+# CLKOUT2 (divider 2) has no ADDA use and is not generated.
 # Efinity: VCO = FIN * M / N (500-1600 MHz), FOUT = VCO / (O * divider).
 # M3 has no consumer in stock and is not used.
 PLLS = {
     "pll_audio": dict(pll_def="PLL_TL0", ref=("pll_ref_e3", "E3", "GPIOL_160"), ref_id=3, ref_mhz=49.152,
-                      m=12, n=1, o=2, outputs={"clk_audio": (0, 6)}),
+                      m=12, n=1, o=2, outputs={"clk_audio": (0, 6), "clk_adda": (1, 3)}),
     "pll_ref": dict(pll_def="PLL_BL0", ref=("pll_ref_r2", "R2", "GPIOL_15"), ref_id=2, ref_mhz=25.0,
                     m=64, n=1, o=8, outputs={"clk_rmii": (0, 4), "clk_ref": (1, 8)}),
 }
@@ -84,26 +87,60 @@ MDIO = {"phy_mdc": ("AA10", "GPIOB_TXN26", "mdio(0)"), "phy_mdio": ("AB10", "GPI
 # are from the full stock-model simulation (pinverify RESULTS.md, "Stock pads
 # driven by stock but left undriven by us"); without this they would float to
 # the global weak pull-up. AB9 is a stock Port-C FF, not a DSP reset. Not
-# driven: stock clock outputs and the input-dependent F10/N4/Y6. A17/E15/P3
-# idle at 0/1/0 in every stocksim idle run (stocksim RESULTS.md row 3): E15 is
-# stock's DAC LRCK FF, held at 1 while creg0 bit 6 (FSYNC enable) is 0, and
-# A17/P3 are its inverse while their other, unidentified gating FFs are at
-# their power-up 0.
+# driven: stock clock outputs and the input-dependent F10/N4/Y6. The local
+# converter pads (LOCAL_IO) are driven by their function.
 STOCK_IDLE = {ball: (resource, level) for level, pads in ((0, {
-    "A16": "GPIOT_RXP20", "A17": "GPIOT_RXP21", "A18": "GPIOR_167", "A19": "GPIOR_169", "AA16": "GPIOB_RXP20", "AA5": "GPIOB_TXP08",
+    "A16": "GPIOT_RXP20", "A18": "GPIOR_167", "A19": "GPIOR_169", "AA16": "GPIOB_RXP20", "AA5": "GPIOB_TXP08",
     "AA6": "GPIOB_TXN14", "AA8": "GPIOB_TXN22", "AA9": "GPIOB_TXN24", "AB3": "GPIOB_TXP07", "AB4": "GPIOB_TXN07",
     "AB5": "GPIOB_TXN08", "AB6": "GPIOB_TXP14", "AB8": "GPIOB_TXP22", "AB9": "GPIOB_TXP24", "B17": "GPIOT_RXN21",
-    "C18": "GPIOR_166", "C22": "GPIOR_182", "D14": "GPIOT_RXN19", "E19": "GPIOR_170", "E5": "GPIOL_162",
-    "F13": "GPIOT_RXP14", "G12": "GPIOT_RXN08", "G14": "GPIOT_RXP16", "G15": "GPIOT_RXP24", "G5": "GPIOL_147",
-    "H12": "GPIOT_RXP08", "H13": "GPIOT_RXP12", "H14": "GPIOT_RXN16", "H7": "GPIOT_TXN15", "J5": "GPIOL_85",
-    "K6": "GPIOL_77", "L3": "GPIOL_73", "L4": "GPIOL_74", "M15": "GPIOR_186", "N5": "GPIOL_53", "N7": "GPIOL_40",
-    "P1": "GPIOL_52", "P3": "GPIOL_51", "P2": "GPIOL_50", "P5": "GPIOL_47", "R1": "GPIOL_49", "T12": "GPIOB_RXN09",
-    "U11": "GPIOB_RXP06", "U14": "GPIOB_RXN18", "V10": "GPIOB_TXN25", "V14": "GPIOB_RXP19", "W12": "GPIOB_RXN08",
+    "C18": "GPIOR_166", "C22": "GPIOR_182", "E19": "GPIOR_170", "E5": "GPIOL_162",
+    "G12": "GPIOT_RXN08", "G5": "GPIOL_147",
+    "H12": "GPIOT_RXP08", "H7": "GPIOT_TXN15", "J5": "GPIOL_85",
+    "K6": "GPIOL_77", "L3": "GPIOL_73", "L4": "GPIOL_74", "N5": "GPIOL_53", "N7": "GPIOL_40",
+    "P1": "GPIOL_52", "P2": "GPIOL_50", "P5": "GPIOL_47", "R1": "GPIOL_49",
+    "W12": "GPIOB_RXN08",
     "W4": "GPIOB_TXN03", "Y1": "GPIOB_TXN05"}), (1, {
     # H6: the XMOS reset (active low), released; the others carry no known role.
-    "AA1": "GPIOB_TXP05", "C15": "GPIOT_RXN23", "E15": "GPIOT_RXP22", "H6": "GPIOL_123",
-    "K15": "GPIOR_188", "L15": "GPIOR_187", "M7": "GPIOL_58", "N2": "GPIOL_63", "R12": "GPIOB_RXP09",
+    "AA1": "GPIOB_TXP05", "C15": "GPIOT_RXN23", "H6": "GPIOL_123",
+    "M7": "GPIOL_58", "N2": "GPIOL_63",
     "U9": "GPIOB_TXP23", "W10": "GPIOB_TXP25", "W11": "GPIOB_RXP03", "W15": "GPIOB_RXN29"})) for ball, resource in pads.items()}
+
+# WING Compact local converters (localio RESULTS.md, stock netlist drivers in
+# tests/stock-pads.tsv): name -> (mode, ball, resource, signal, stock idle).
+# The idle level is what stock holds from configuration until its host
+# writes; the fabric-ID image drives exactly that constant. None: a stock
+# clock output (or inout), not driven by the fabric-ID image.
+LOCAL_IO = {
+    # 256 fs ADC clock on four pads from one FF (stock n_224_362_LC2).
+    **{f"adda_mclk_{b.lower()}": ("out", b, r, "lio_adda_mclk", None) for b, r in (
+        ("E13", "GPIOT_RXN14"), ("J16", "GPIOT_RXP27"), ("F15", "GPIOT_RXN24"), ("E16", "GPIOT_RXN28"))},
+    "adda_fsync": ("out", "F13", "GPIOT_RXP14", "lio_adda_fsync", 0),
+    "dac_bclk": ("out", "F16", "GPIOT_RXP28", "lio_dac_bclk", None),
+    "dac_lrck": ("out", "E15", "GPIOT_RXP22", "lio_dac_lrck", 1),
+    # Stock n_292_525/n_3_272: NOT LRCK while their other gating FFs, of an
+    # unidentified register, are at power-up 0 (stocksim RESULTS.md row 3).
+    "dac_lrck_n_a17": ("out", "A17", "GPIOT_RXP21", "not lio_dac_lrck", 0),
+    "dac_lrck_n_p3": ("out", "P3", "GPIOL_51", "not lio_dac_lrck", 0),
+    "adc_data0": ("in", "G13", "GPIOT_RXN12", "lio_adc_in(0)", None),
+    "adc_data1": ("in", "V11", "GPIOB_RXN03", "lio_adc_in(1)", None),
+    # Stock: driven low unless creg0 bit 12 (Compact) makes it the third ADC lane.
+    "adc_data2": ("inout", "U10", "GPIOB_TXN23", ("'0'", "lio_u10_oe", "lio_adc_in(2)"), None),
+    **{f"dac_data{i}": ("out", b, r, f"lio_dac_out({i})", 0) for i, (b, r) in enumerate((
+        ("V10", "GPIOB_TXN25"), ("V14", "GPIOB_RXP19"), ("H14", "GPIOT_RXN16"), ("U11", "GPIOB_RXP06")))},
+    "dac_data4_g15": ("out", "G15", "GPIOT_RXP24", "lio_g15", 0),
+    # Stock TL0 CLKOUT0 through a clock pad, read back to start the counter.
+    "adda_clk_k8": ("inout", "K8", "GPIOL_75", ("lio_k8_out", "'1'", "lio_k8_in"), None),
+    "ad_reset_n": ("out", "D14", "GPIOT_RXN19", "lio_ad_reset_n", 0),
+    "da_reset_n": ("out", "G14", "GPIOT_RXP16", "lio_da_reset_n", 0),
+    "dac_muteoff": ("out", "U14", "GPIOB_RXN18", "lio_muteoff", 0),
+    "ss3_cs_n": ("in", "G1", "GPIOL_136", "lio_ss3_cs_n", None),
+    "ss3_sck": ("out", "T12", "GPIOB_RXN09", "lio_ss3_sck", 0),
+    "ss3_mosi": ("out", "H13", "GPIOT_RXP12", "lio_ss3_mosi", 0),
+    "adc_cs_n": ("out", "K15", "GPIOR_188", "lio_adc_cs_n", 1),
+    "dac_cs_n": ("out", "R12", "GPIOB_RXP09", "lio_dac_cs_n", 1),
+    "ha_latch": ("out", "M15", "GPIOR_186", "lio_ha_latch", 0),
+    "ha_l15": ("out", "L15", "GPIOR_187", "lio_ha_l15", 1),
+}
 
 
 def emit_top(out, profile, count):
@@ -118,6 +155,11 @@ def emit_top(out, profile, count):
         pins[name] = (mode, ball, resource)
         if mode in ("clkout", "pllin"):
             return  # Periphery only: no fabric port.
+        if mode == "inout":
+            data, enable, target = signal
+            assignments.extend((f"    {name}_out <= {data};", f"    {name}_oe <= {enable};",
+                                f"    {target} <= {name}_in;"))
+            return
         left, right = (signal, name) if mode == "in" else (name, signal)
         assignments.append(f"    {left} <= {right};")
 
@@ -150,6 +192,8 @@ def emit_top(out, profile, count):
         pin(name, "clkout", location, None)
     for name, (ball, resource, signal) in MDIO.items():
         pin(name, "out", (ball, resource), signal)
+    for name, (mode, ball, resource, signal, _) in LOCAL_IO.items():
+        pin(name, mode, (ball, resource), signal)
     for ball, (resource, level) in STOCK_IDLE.items():
         pin(f"stock_idle_{ball.lower()}", "out", (ball, resource), f"'{level}'")
     for name, (mode, ball, resource, signal) in PORT_B.items():
@@ -188,7 +232,7 @@ def emit_top(out, profile, count):
     for name, (mode, _, _) in pins.items():
         if mode in ("clkout", "pllin"):
             continue
-        ports.extend(("host_miso_out : out std_logic", "host_miso_oe : out std_logic", "host_miso_in : in std_logic")
+        ports.extend((f"{name}_out : out std_logic", f"{name}_oe : out std_logic", f"{name}_in : in std_logic")
                      if mode == "inout" else (f"{name} : {mode} std_logic",))
     (out / "wing_fpga.vhd").write_text(f"""library ieee;
 use ieee.std_logic_1164.all;
@@ -207,6 +251,11 @@ architecture rtl of wing_fpga is
     signal stimulus : std_logic_vector(15 downto 0) := x"19C1";
     signal observed : std_logic := '0';
     signal phy_b_dv_unused, phy_b_rxd0_unused, phy_b_rxd1_unused : std_logic;
+    signal lio_adc_in : std_logic_vector(2 downto 0);
+    signal lio_dac_out : std_logic_vector(3 downto 0);
+    signal lio_adda_mclk, lio_adda_fsync, lio_dac_bclk, lio_dac_lrck, lio_k8_in, lio_k8_out, lio_g15, lio_u10_oe,
+           lio_ss3_cs_n, lio_ad_reset_n, lio_da_reset_n, lio_muteoff, lio_ss3_sck, lio_ss3_mosi, lio_adc_cs_n,
+           lio_dac_cs_n, lio_ha_latch, lio_ha_l15 : std_logic;
     signal sync_b_a_observe_unused, sync_b_b_observe_unused : std_logic;
 begin
     console : entity work.wing_common
@@ -214,7 +263,13 @@ begin
         port map (clk_audio, clk_rmii, clk_ref, host_sck, host_mosi, ctrl_cs_n, dsp_cs_n,
                   host_miso_out, host_miso_oe, bclk, dpi_miso, dpi_sel, dpi_sck, dpi_mosi,
                   reset_n, fs, from_dsp, to_dsp, dv, sync_a_rx, sync_b_rx, rxd,
-                  txen, phy_reset, sync_a_tx, sync_a_de, sync_b_tx, sync_b_de, txd, io_enable, mdio, observed);
+                  txen, phy_reset, sync_a_tx, sync_a_de, sync_b_tx, sync_b_de, txd, io_enable, mdio, observed,
+                  clk_adda => clk_adda, ss3_cs_n => lio_ss3_cs_n, k8_in => lio_k8_in, adc_in => lio_adc_in,
+                  adda_mclk => lio_adda_mclk, adda_fsync => lio_adda_fsync, dac_bclk => lio_dac_bclk, k8_out => lio_k8_out,
+                  g15 => lio_g15, u10_oe => lio_u10_oe, dac_lrck => lio_dac_lrck, dac_out => lio_dac_out,
+                  ad_reset_n => lio_ad_reset_n, da_reset_n => lio_da_reset_n, muteoff => lio_muteoff, ss3_sck => lio_ss3_sck,
+                  ss3_mosi => lio_ss3_mosi, adc_cs_n => lio_adc_cs_n, dac_cs_n => lio_dac_cs_n, ha_latch => lio_ha_latch,
+                  ha_l15 => lio_ha_l15);
 {chr(10).join(assignments)}
 end architecture;
 """)
@@ -322,7 +377,8 @@ def generate(out, count):
         "aes50_clk_audio", "aes50_link_ctrl", "aes50_tx_framer", "aes50_rx_deframer", "aes50_tdm_serdes", "aes50_core")),
         *(ROOT / f"rtl/core/{n}.vhd" for n in ("audioclk", "audiomatrix_ram", "audiomatrix_ram_read", "audiomatrix_ram_write",
            "tdm_multichan_rx", "tdm_multichan_tx", "routing_wb", "tdm_frame_io", "openaudio_core")),
-        ROOT / "consoles/wing/dsp_spi.vhd", ROOT / "consoles/wing/wing_common.vhd"]
+        ROOT / "consoles/wing/dsp_spi.vhd", ROOT / "consoles/wing/wing_adda.vhd",
+        ROOT / "consoles/wing/wing_common.vhd"]
     for source in sources:
         shutil.copyfile(source, out / source.name)
     subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-p2", "-i",

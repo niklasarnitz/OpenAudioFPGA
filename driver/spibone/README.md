@@ -70,10 +70,12 @@ Before a reconfiguration, invalidate the trusted receipt and set the control
 device offline. After checking the installed image/CSR/profile digests, loading
 the image and checking CDONE, the privileged loader calls
 `SPIBONE_IOC_WING_ENABLE` (`_IOW(0xB5, 8, __u32)`) with the manifest BUILD_ID.
-The driver checks WING magic, ABI 2, the production capability mask (`0x7f`),
+The driver checks WING magic, ABI 2, the production capability mask (`0xff`),
 BUILD_ID and ready before moving online. It rejects CONFIG, RAW and generic
 ONLINE on this compatible. Writes are limited to routing entries and the DSP
-reset, FS, VALID and pad enable (`0x1820`, three bits) and MDC/MDIO (`0x1834`, two bits) CSRs. Before each
+reset, FS, VALID and pad enable (`0x1820`, three bits), MDC/MDIO (`0x1834`, two
+bits), converter control (`0x1838`, bits 6, 8, 12, 18, 25, 26) and SS3/bank-3
+(`0x183c`, five bits) CSRs. Before each
 physical WING write it rechecks BUILD_ID and ready; loss of either revokes
 access. Use the trusted manifest for allowed endpoint IDs and the routing and
 CSR addresses; the old Recovery ABI is not this ABI.

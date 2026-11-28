@@ -137,7 +137,8 @@ Clocks follow the stock 3.1.2 image (decoded PLL PCR and recovered netlist):
 
 - E3 (GPIOL_160), Si5351 CLK4/5 at **49.152 MHz** (1024·fs), is the only
   reference of PLL_TL0 (CLKIN 3, M 12, N 1, O 2, CLKOUT0 divider 6), whose
-  output is `clk_audio`. Neither E3 nor R2 can drive a global clock directly
+  output is `clk_audio`; its CLKOUT1 (divider 3, 98.304 MHz, stock gclk_3) is
+  `clk_adda` for the local converters. Neither E3 nor R2 can drive a global clock directly
   (their IN[0] goes to PLL_CLKIN only).
 - R2 (GPIOL_15), Si5351 CLK0 = its **25 MHz** crystal, is the only reference
   of PLL_BL0 (CLKIN 2, M 64, N 1, O 8; VCO 1600 MHz): CLKOUT0 divider 4 is
@@ -206,13 +207,11 @@ is never read back, so the pad has no input path.
 
 Pad electrical settings follow the stock PCR: every data output is DS 1 with
 slew-rate control, every clock output DS 3 with slew-rate control, and inputs
-have no pull (except the J2/V6 selects, which keep a weak pull-up). The 63
+have no pull (except the J2/V6 selects, which keep a weak pull-up). The 45
 pads that stock drives at a static level from configuration but that have no
 function here (`STOCK_IDLE` in `generate.py`, AB9 among them) are fixed-OE
 outputs at that level in both images instead of floating to the global weak
-pull-up. A17/E15/P3 are among them at 0/1/0: static in every idle run of the
-stock-model simulation (stock's DAC LRCK and its inverse while FSYNC is off).
-Not driven: stock clock outputs and the input-dependent F10/N4/Y6. Efinity gives
+pull-up. Not driven: the input-dependent F10/N4/Y6. Efinity gives
 unused LVDS-capable pads no pull, as stock; unused plain GPIO pads keep the
 global weak pull-up, where stock has none. `tests/check_stock_pads.py`
 compares every pad of both stages with `tests/stock-pads.tsv`, a table derived
@@ -226,8 +225,79 @@ domain). The product image adds `wing_clk_rmii_count` `0x182c` (2 × R2,
 50 MHz, the RMII REF) and `wing_dsp_bclk_count` `0x1830` (24.576 MHz), which
 stands still while the frame is held in reset. Read a
 counter twice about a second apart and divide the modulo-2^32 difference by
-the host's elapsed `CLOCK_MONOTONIC_RAW` time. Product capabilities are `0x7f`,
+the host's elapsed `CLOCK_MONOTONIC_RAW` time. Product capabilities are `0xff`,
 fabric-ID capabilities `0x20`; ABI 2 is unchanged.
+
+### WING Compact local I/O
+
+The product image drives the Compact's converters as the stock image does
+(localio RESULTS.md, `LOCAL_IO` in `generate.py`, `consoles/wing/wing_adda.vhd`).
+All timing is on `clk_adda` (98.304 MHz, 2048 ticks per 48 kHz frame, aligned
+to the matrix frame):
+
+- E13, J16, F15, E16: one 12.288 MHz (256 fs) ADC clock; F16: 3.072 MHz DAC
+  BCLK; F13: a one-ADC-clock frame pulse; E15: DAC LRCK, falling at frame
+  start; A17 and P3: NOT E15 (stock's other gating FFs of these two, of an
+  unidentified register, are held at their power-up 0). K8: 49.152 MHz, read
+  back from its own pad; the counter starts once K8 has been seen high.
+- G13, V11, U10: three TDM8 ADC lanes (8 × 32 bit, MSB first), sampled one
+  tick after E13 rises; ADC clock index k after FS goes to bit (k − 1) mod 256.
+- V10, V14, H14, U11, G15: five I2S DAC lanes (left while LRCK is low, MSB one
+  BCLK after the LRCK edge), launched one tick after F16 falls.
+- `tests/adda-stock.txt` is a tick-by-tick trace of the stock model; the
+  `tb_wing_adda` bench compares every tick of a frame with it.
+
+`wing_adda` (`0x1838`, reset 0, capability bit 7) holds stock creg0's
+converter bits at their stock positions:
+
+| bit | function |
+|---|---|
+| 6 | FSYNC enable: F13 frame pulse and E15 LRCK (0: F13 low, E15 high; clocks still run) |
+| 8 | MUTEOFF on U14 (0 = muted) |
+| 12 | Compact lanes: U10 becomes an ADC input and G15 the fifth DAC lane (0: G15 = F13; U10 driven low only while the ADC is held in reset, otherwise released to prevent contention) |
+| 18 | hold: stops the ADDA clocks, K8 and the data lanes |
+| 25 | DA reset release on G14 (active low at the board) |
+| 26 | AD reset release on D14 (active low at the board) |
+
+Stock bit 18 holds PLL_TL0 in reset; here that PLL also clocks the SS1 bus
+needed to clear the bit. Bit 18 quiesces the converter pads and disables
+sampling and launch, but does not reset or retune the shared PLL.
+
+`wing_ha` (`0x183c`, reset 0) is stock bank 3, address 0, with the same
+combinational equations: gate = NOT G1 AND (bit 0 OR 1 OR 2); T12 = W1 AND
+gate; H13 = V2 AND gate; K15 = G1 OR NOT bit 0; R12 = G1 OR NOT bit 1;
+M15 = bit 3; L15 = NOT bit 4. G1 is the host's third select (i.MX GPIO3_25).
+A headamp write is `wing_ha` = 0x14, one 27-byte SS3 burst, then `wing_ha` =
+0x18. `tb_wing_ss3` replays `tests/ss3-stock.txt`, vectors from the stock
+AD/DA cone, and requires the same pads at every vector and the same 264 bits.
+
+At power-up both CSRs are 0, so the board stays muted and both converter
+groups in reset, FSYNC is off and the SS3 path is closed, exactly at stock's
+power-up levels. The fabric-ID image holds those levels as constants and
+does not drive the converter clocks, K8 or U10.
+
+The 24 ADC slots and 10 DAC slots are routable (default OFF):
+
+| router ID | endpoint |
+|---|---|
+| sources 469–476 | LOCAL IN 1–8 (G13 slots 0–7) |
+| sources 477–484 | LOCAL IN 9–16 (V11 slots 0–7) |
+| sources 485–492 | LOCAL IN 17–24 (U10 slots 0–7) |
+| destinations 468–475 | LOCAL OUT 1–8 (V10, V14, H14, U11; L then R) |
+| destinations 476–477 | AUX OUT 7/8 (G15 L/R, both phones sockets) |
+
+These IDs follow the reserved AES50 A/B/C ranges without renumbering any
+existing ID; they are not stock's router IDs. ADC words enter the matrix as
+Q4.28 (32-bit left-aligned PCM, arithmetic shift right 3); DAC words leave
+as the saturated Q4.28 value shifted left 3. A DAC slot is silent until a
+whole routed frame exists.
+
+Inferred, not established: the converter part numbers (the stock init
+bursts are replayed verbatim by `wing-t55 adda-init` in OpenWING, not
+interpreted), the active-low reset and active-high MUTEOFF polarity at the
+board, the HA SPI clock (root/32, 1.875 MHz if the root is 60 MHz), and every
+analog timing at the converters. Efinity place and route has not been run
+for this design.
 
 `csr.csv`, `csr.json`, and `software/include/generated/csr.h` come from the
 same LiteX generation as the image. `--bind build/wing-b` (output directory

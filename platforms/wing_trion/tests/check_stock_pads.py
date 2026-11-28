@@ -9,7 +9,10 @@ of outputs and the pull of inputs against stock, and that each output the
 stock image holds at a static level after configuration has that level before
 the host writes: in the product stage from tb_wing_pads' VCD (values just
 before its first CSR write), in the fabric-ID stage from wing_fpga.v's
-constant assignments.
+constant assignments. In the product stage every output stock drives as a
+clock (idle clock:N) must toggle there too, and an inout pad must be an
+inout in stock with stock's DS/slew/pull; one stock holds at a static level
+must be driven (OE 1) at that level.
 """
 import csv
 import re
@@ -103,6 +106,22 @@ def main():
         if ball in DEVIATIONS:
             print(f"DEVIATION {ball} ({name}): {DEVIATIONS[ball]}")
             continue
+        if mode == "inout":
+            if s["direction"] != "inout":
+                errors.append(f"{ball} ({name}): inout here, stock direction is {s['direction']}")
+            if (p["ds"], p["slew"]) != (s["ds"], {"ENABLE": "true", "DISABLE": "false"}[s["slew"]]):
+                errors.append(f"{ball} ({name}): DS {p['ds']} slew {p['slew']} vs stock DS {s['ds']} slew {s['slew']}")
+            if {"none": "none", "weak pullup": "up"}.get(p["pull"]) != s["pull"]:
+                errors.append(f"{ball} ({name}): pull {p['pull']} vs stock {s['pull']}")
+            if s["idle"] in ("0", "1") and len(sys.argv) > 2:
+                compared += 1
+                got = (level(name + "_out"), level(name + "_oe"))
+                if got != (s["idle"], "1"):
+                    errors.append(f"{ball} ({name}): idle out/oe {got}, stock drives {s['idle']}")
+        if mode == "out" and s["idle"].startswith("clock:") and len(sys.argv) > 2:
+            compared += 1
+            if level(name) != "toggling":
+                errors.append(f"{ball} ({name}): stock clock output, static {level(name)} here")
         if mode in ("out", "clkout"):
             if s["direction"] != "output":
                 errors.append(f"{ball} ({name}): we drive it, stock direction is {s['direction']}")

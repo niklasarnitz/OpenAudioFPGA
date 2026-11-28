@@ -8,10 +8,13 @@ module tb_ss1;
     wire [3:0] reset_release;
     wire [2:0] io_enable;
     wire [1:0] mdio;
+    wire [26:0] adda;
+    wire [4:0] ha;
     always #10 clk = ~clk;
     openaudio_soc dut (.clk_sys(clk), .spibone_clk(sck), .spibone_cs_n(cs_n),
         .spibone_mosi(mosi), .spibone_miso(miso), .wing_status(32'h1),
         .wing_reset_release(reset_release), .wing_io_enable(io_enable), .wing_mdio(mdio),
+        .wing_adda(adda), .wing_ha(ha),
         .wing_clk_audio_count(32'h11223344), .wing_clk_ref_count(32'h55667788),
         .wing_clk_rmii_count(32'h99aabbcc), .wing_dsp_bclk_count(32'hddeeff00));
 
@@ -76,10 +79,11 @@ module tb_ss1;
         if (reset_release !== 4'b1111) $fatal(1, "DSP resets must power up released, as stock");
         if (io_enable !== 0) $fatal(1, "W9/sync/L5 pad enables must power up low");
         if (mdio !== 0) $fatal(1, "MDC/MDIO must power up low, as stock");
+        if (adda !== 0 || ha !== 0) $fatal(1, "converters must power up reset, muted, FSYNC off and SS3 closed");
         read_word(32'h1800, 32'h57494e47);
         read_word(32'h1804, 32'h00020000);
         read_word(32'h1808, build_id);
-        read_word(32'h180c, 32'h0000007f);
+        read_word(32'h180c, 32'h000000ff);
         read_word(32'h1810, 32'h00000001);
         read_word(32'h1820, 32'h00000000);
         read_word(32'h1824, 32'h11223344);
@@ -108,7 +112,18 @@ module tb_ss1;
         if (mdio !== 2'b01) $fatal(1, "wing_mdio bit 0 is MDC (AA10)");
         write_word(32'h1834, 32'h00000000);
         if (mdio !== 0 || io_enable !== 0) $fatal(1, "MDIO writes must not touch other pads");
-        $display("SS1: WING identity, READY, reset mask, pad enables, clock counters and MDIO passed");
+        read_word(32'h1838, 32'h00000000);
+        write_word(32'h1838, 32'h06041140);
+        if (adda !== 27'h6041140) $fatal(1, "wing_adda bits 6, 8, 12, 18, 25, 26 at the stock creg0 positions");
+        read_word(32'h1838, 32'h06041140);
+        write_word(32'h1838, 32'h00000000);
+        read_word(32'h183c, 32'h00000000);
+        write_word(32'h183c, 32'h0000001b);
+        if (ha !== 5'h1b || adda !== 0) $fatal(1, "wing_ha holds the stock bank-3 value, independent of wing_adda");
+        read_word(32'h183c, 32'h0000001b);
+        write_word(32'h183c, 32'h00000000);
+        if (ha !== 0 || mdio !== 0 || io_enable !== 0) $fatal(1, "converter writes must not touch other pads");
+        $display("SS1: WING identity, READY, reset mask, pad enables, clock counters, MDIO and converter CSRs passed");
         $finish;
     end
 endmodule

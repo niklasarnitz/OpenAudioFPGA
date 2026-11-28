@@ -100,6 +100,8 @@ _io = [
         Subsignal("audio_valid", Pins(4)),
         Subsignal("io_enable", Pins(3)),
         Subsignal("mdio", Pins(2)),
+        Subsignal("adda", Pins(27)),
+        Subsignal("ha", Pins(5)),
         Subsignal("clk_audio_count", Pins(32)),
         Subsignal("clk_ref_count", Pins(32)),
         Subsignal("clk_rmii_count", Pins(32)),
@@ -225,7 +227,16 @@ class WingCSRs(LiteXModule):
         # stock image drives both from its control register (creg0 bits 15/16)
         # as plain outputs, low until written, and never reads MDIO back.
         self.mdio = CSRStorage(2, name="mdio")
+        # Local converter control at the stock creg0 bit positions, reset 0 as
+        # stock powers up: 6 FSYNC enable, 8 MUTEOFF (U14), 12 Compact lanes,
+        # 18 ADDA clock hold, 25 DA reset (G14), 26 AD reset (D14).
+        self.adda = CSRStorage(27, name="adda")
+        # Stock bank 3, address 0, reset 0: SS3 gate and converter selects
+        # (bits 0-2), gain latch M15 (3), L15 = NOT bit 4.
+        self.ha = CSRStorage(5, name="ha")
         self.comb += [
+            pads.adda.eq(self.adda.storage),
+            pads.ha.eq(self.ha.storage),
             pads.io_enable.eq(self.io_enable.storage),
             pads.mdio.eq(self.mdio.storage),
             self.magic.status.eq(WING_MAGIC), self.abi_version.status.eq(WING_ABI),
@@ -301,7 +312,7 @@ class OpenAudioSoC(SoCCore):
         else:
             # Common HDL interface; no WING CSR bank or behavior on X32.
             self.comb += [p.eq(0) for p in (wing_pads.reset_release, wing_pads.audio_enable, wing_pads.audio_valid,
-                                            wing_pads.io_enable, wing_pads.mdio)]
+                                            wing_pads.io_enable, wing_pads.mdio, wing_pads.adda, wing_pads.ha)]
 
         for name, origin, size in WB_SLAVES:
             iface = wishbone.Interface(data_width=32, adr_width=30)

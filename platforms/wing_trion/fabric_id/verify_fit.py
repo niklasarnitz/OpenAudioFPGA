@@ -84,10 +84,18 @@ def verify_pads(stage):
     rep = stage / "outflow/wing-fpga.pinout.csv"
     rows = list(csv.DictReader(l for l in rep.read_text().splitlines() if l and not l.startswith("#")))
     check(len(rows) == len({r["Pin Number"] for r in rows}) == 484, "complete T55F484 inventory")
-    fixed = {"W9", "L5", "U6", "L6", "T4", "K7", "AA12", "U12", "B14", "A9", "A2"}
-    check({ball for ball, spec in pins.items() if spec["mode"] == "out"} == fixed, "exact isolation pads")
-    check({ball for ball, spec in pins.items() if spec["run_policy"] == "constant high"} == {"U12", "B14", "A9", "A2"},
-          "DSP resets released as in stock")
+    # Independent allowlist: all board outputs in user mode, including inert
+    # converter pads. No ADC/DAC clocks, K8, U10 or SS3 select in this profile.
+    low = set("W9 L5 U6 Y14 AB13 L6 T4 K7 AA12 AA10 AB10 F13 A17 P3 V10 V14 H14 U11 G15 D14 G14 U14 T12 H13 M15 "
+              "A16 A18 A19 AA16 AA5 AA6 AA8 AA9 AB3 AB4 AB5 AB6 AB8 AB9 B17 C18 C22 E19 E5 G12 G5 H12 H7 J5 "
+              "K6 L3 L4 N5 N7 P1 P2 P5 R1 W12 W4 Y1".split())
+    high = set("AB12 AA13 E15 K15 R12 L15 AA1 C15 H6 M7 N2 U9 W10 W11 W15 U12 B14 A9 A2".split())
+    check({ball for ball, spec in pins.items() if spec["mode"] == "out"} == low | high, "exact isolation pads")
+    for level, allowed in (("low", low), ("high", high)):
+        check({ball for ball, spec in pins.items() if spec["run_policy"] == "constant " + level} == allowed,
+              f"stock isolation {level} levels")
+    check({ball for ball, spec in pins.items() if spec["mode"] == "in"} == {"W1", "V2", "J2", "V6", "T6", "R7"},
+          "only host SPI and sync observations as inputs")
     check({ball for ball, spec in pins.items() if spec["mode"] == "clkout"} == {"H11", "C6", "A3", "V15"},
           "R2 on the DSP CLKIN pads only, as in stock")
     check({ball for ball, spec in pins.items() if spec["mode"] == "pllin"} == {"E3", "R2"}, "PLL reference pads")

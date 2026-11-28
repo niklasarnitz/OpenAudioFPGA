@@ -11,23 +11,33 @@ WING_MAGIC = 0x57494E47
 WING_ABI = 0x00020000
 # Bits 0-3: SPIBone, DSP runtime, Q4.28 audio, physical AES50 B. Bit 4: pad
 # enable CSR (wing_io_enable). Bit 5: clock counters (wing_*_count). Bit 6:
-# MDC/MDIO bit-bang CSR (wing_mdio).
+# MDC/MDIO bit-bang CSR (wing_mdio). Bit 7: local converters (wing_adda,
+# wing_ha, LOCAL IN/OUT routes).
 # ABI 2 is unchanged: registers are only appended.
-WING_CAPABILITIES = 0x7F
+WING_CAPABILITIES = 0xFF
 CSR_FILES = ("csr.csv", "csr.json", "software/include/generated/csr.h")
 BOARD_PROFILE = ROOT / "consoles/wing/profile-tdm16.json"
 WING_REGISTERS = (
     "wing_magic", "wing_abi_version", "wing_build_id", "wing_capabilities", "wing_status",
     "wing_dsp_reset_release", "wing_dsp_audio_enable", "wing_dsp_audio_valid", "wing_io_enable",
     "wing_clk_audio_count", "wing_clk_ref_count", "wing_clk_rmii_count", "wing_dsp_bclk_count", "wing_mdio",
+    "wing_adda", "wing_ha",
 )
+# Stock creg0 positions (localio RESULTS.md section 4) and bank 3 address 0 (section 1).
+ADDA_BITS = {"fsync_enable": 6, "muteoff_u14": 8, "compact_lanes": 12, "adda_hold": 18,
+             "da_reset_g14": 25, "ad_reset_d14": 26}
+HA_BITS = {"select_k15": 0, "select_r12": 1, "ss3_gate": 2, "latch_m15": 3, "l15_low": 4}
+# Router IDs after the reserved AES50 A/B/C ranges (sources 1-based, 0 = OFF).
+LOCAL_SOURCE = 469  # LOCAL IN 1-24: G13, V11, U10 slots 0-7
+LOCAL_DESTINATION = 468  # LOCAL OUT 1-8 (V10, V14, H14, U11 L/R), AUX OUT 7/8 (G15 L/R)
 # Rising edges per second at the nominal clock design: E3 through the TL PLL,
 # R2 (= DSP CLKIN) and 2 x R2 (= RMII REF) through the BL PLL, and BCLK, which
 # only runs while the frame is out of reset.
 COUNTER_HZ = {"wing_clk_audio_count": 49152000, "wing_clk_ref_count": 25000000,
               "wing_clk_rmii_count": 50000000, "wing_dsp_bclk_count": 24576000}
 WRITE_MASKS = {"wing_dsp_reset_release": 0b1111, "wing_dsp_audio_enable": 15, "wing_dsp_audio_valid": 15,
-               "wing_io_enable": 0b111, "wing_mdio": 0b11}
+               "wing_io_enable": 0b111, "wing_mdio": 0b11,
+               "wing_adda": sum(1 << b for b in ADDA_BITS.values()), "wing_ha": 0b11111}
 
 
 def sha256(path):
@@ -77,6 +87,10 @@ def export_wing(output, digest, aes50_ports=1):
             entry["bits"] = {"phy_ab_reset_w9": 0, "sync_b": 1, "phy_reset_l5": 2}
         if name == "wing_mdio":
             entry["bits"] = {"mdc_aa10": 0, "mdio_ab10": 1}
+        if name == "wing_adda":
+            entry["bits"] = ADDA_BITS
+        if name == "wing_ha":
+            entry["bits"] = HA_BITS
         if name in COUNTER_HZ:
             entry["nominal_hz"] = COUNTER_HZ[name]
         if mode == "rw":
@@ -122,6 +136,13 @@ def export_wing(output, digest, aes50_ports=1):
         if aes50_ports:
             channels[key].extend(dict(id=372 + channel + first, aes50="B", channel=channel + 1)
                                  for channel in range(48))
+    lanes = ("G13", "V11", "U10")
+    channels["sources"].extend(dict(id=LOCAL_SOURCE + n, local="LOCAL IN", channel=n + 1, lane=lanes[n // 8],
+                                    slot=n % 8) for n in range(24))
+    dac = ("V10", "V14", "H14", "U11", "G15")
+    channels["destinations"].extend(
+        dict(id=LOCAL_DESTINATION + n, local="LOCAL OUT" if n < 8 else "AUX OUT",
+             channel=n + 1 if n < 8 else n - 1, lane=dac[n // 2], slot=n % 2) for n in range(10))
     manifest["channels"] = channels
     (out / "manifest.unbound.json").write_text(json.dumps(manifest, indent=2) + "\n")
 

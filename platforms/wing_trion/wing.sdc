@@ -16,3 +16,7 @@ set_max_delay 20.345 -from [get_clocks sport_ext] -to [get_clocks audio]
 # Asynchronous buffered SPI and forwarded DSP debug port.
 set_false_path -from [get_ports {host_sck host_mosi dsp_cs_n ctrl_cs_n dsp*_dpi_miso}]
 set_false_path -to [get_ports {host_miso_out host_miso_oe dsp*_dpi_sck dsp*_dpi_sel dsp*_dpi_mosi}]
+# Clock counters: the registered Gray-coded M3 count crosses into R2 through
+# two flops. Bound the bus skew to one RMII period; no hold relationship.
+set_max_delay 20.0 -from [get_clocks rmii] -to [get_pins {console/rmii_gray_meta[*]~FF|D}]
+set_false_path -hold -from [get_clocks rmii] -to [get_pins {console/rmii_gray_meta[*]~FF|D}]

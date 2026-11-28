@@ -15,7 +15,7 @@ int __wrap_open(const char *path, int flags, ...) {
     if (!strcmp(path, CONTROL_SPI)) {
         assert(!strcmp(test, "pass") || !strcmp(test, "no-done") || !strcmp(test, "early-done") ||
                !strcmp(test, "short") || !strcmp(test, "wrong-build") || !strcmp(test, "drop-done") ||
-               !strcmp(test, "driver-denies"));
+               !strcmp(test, "driver-denies") || !strcmp(test, "slow-r2") || !strcmp(test, "no-m3"));
         return MOCK_CTRL;
     }
     if (!strcmp(path, CONFIG_SPI)) return MOCK_CFG;
@@ -58,8 +58,20 @@ int __wrap_ioctl(int fd, unsigned long code, ...) {
             *(uint32_t *)arg = SPIBONE_STATE_ONLINE;
             return 0;
         }
-        assert(code == SPIBONE_IOC_PEEK && reads < sizeof identity / sizeof *identity);
+        assert(code == SPIBONE_IOC_PEEK);
         struct spibone_wb_xfer *x = arg;
+        const unsigned ids = sizeof identity / sizeof *identity;
+        if (reads >= ids) {
+            /* Clock counters: two passes over both, counting the host's raw time. */
+            assert(reads < ids + 4 && x->addr == counters[(reads - ids) % 2].addr);
+            struct timespec now;
+            assert(!clock_gettime(CLOCK_MONOTONIC_RAW, &now));
+            double seconds = now.tv_sec + now.tv_nsec / 1e9, hz = counters[(reads++ - ids) % 2].hz;
+            if (x->addr == 0x1824 && !strcmp(test, "slow-r2")) hz /= 2;
+            if (x->addr == 0x1828 && !strcmp(test, "no-m3")) hz = 0;
+            x->val = (uint32_t)(uint64_t)(seconds * hz);
+            return 0;
+        }
         assert(x->addr == 0x1800 + 4 * reads);
         x->val = identity[reads++].value;
         if (x->addr == 0x1808 && !strcmp(test, "wrong-build")) x->val = 0x2bcf0718u;

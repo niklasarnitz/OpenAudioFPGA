@@ -116,6 +116,8 @@ entity openaudio_core is
 		frame_ready_o : out std_logic;
 		frame_status_extra_i : in std_logic := '0'; -- benchmark observation only
 		wing_io_enable_o : out std_logic_vector(2 downto 0); -- WING pad enable CSR, power-up 0
+		-- WING clock counters (BCLK, CLKIN, RMII, audio from MSB), clk_fs1024_i domain
+		wing_clock_counts_i : in std_logic_vector(127 downto 0) := (others => '0');
 
 		-- control bus (SPIBone, see above; clocked with clk50_i)
 		spi_ncs_i			: in  std_logic;
@@ -250,6 +252,7 @@ architecture rtl of openaudio_core is
 			wing_status : in std_logic_vector(31 downto 0);
 			wing_reset_release, wing_audio_enable, wing_audio_valid : out std_logic_vector(3 downto 0);
 			wing_io_enable : out std_logic_vector(2 downto 0);
+			wing_clk_audio_count, wing_clk_rmii_count, wing_dsp_clkin_count, wing_dsp_bclk_count : in std_logic_vector(31 downto 0);
 			routing_wb_adr		: out std_logic_vector(29 downto 0);
 			routing_wb_dat_w	: out std_logic_vector(31 downto 0);
 			routing_wb_dat_r	: in  std_logic_vector(31 downto 0);
@@ -410,6 +413,10 @@ begin
 			wing_audio_enable => dsp_audio_enable_o,
 			wing_audio_valid => dsp_audio_valid_o,
 			wing_io_enable => wing_io_enable_o,
+			wing_clk_audio_count => wing_clock_counts_i(31 downto 0),
+			wing_clk_rmii_count => wing_clock_counts_i(63 downto 32),
+			wing_dsp_clkin_count => wing_clock_counts_i(95 downto 64),
+			wing_dsp_bclk_count => wing_clock_counts_i(127 downto 96),
 			routing_wb_adr => routing_m2s.adr,
 			routing_wb_dat_w => routing_m2s.dat,
 			routing_wb_dat_r => routing_s2m.dat,

@@ -75,7 +75,8 @@
 #define WING_AUDIO_ENABLE_CSR	0x1818u
 #define WING_AUDIO_VALID_CSR	0x181cu
 #define WING_IO_ENABLE_CSR	0x1820u	/* W9, Port B sync, L5 pad enables, bits 0-2 */
-#define WING_CAPS		0x1fu
+/* 0x1824..0x1830: read-only clock counters (capability bit 5) */
+#define WING_CAPS		0x3fu
 #define WING_ROUTE_BASE		0x80000000u
 #define WING_ROUTES		768u
 
@@ -516,7 +517,7 @@ static int spibone_wing_enable(struct spibone *sb, u32 build_id)
 		ret = wing_check_csr(sb, WING_ABI_CSR, 0x00020000u, ~0u);
 	if (!ret)
 #ifdef WING_FABRIC_ID_ONLY
-		ret = wing_check_csr(sb, WING_CAPS_CSR, 0u, ~0u);
+		ret = wing_check_csr(sb, WING_CAPS_CSR, 0x20u, ~0u); /* counters only */
 #else
 		ret = wing_check_csr(sb, WING_CAPS_CSR, WING_CAPS, ~0u);
 #endif

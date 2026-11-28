@@ -25,13 +25,19 @@ def generate(bundle):
     if digest != m["source_sha256"] or build != int(digest[:8], 16):
         raise ValueError("invalid source identity")
     regs = [(0x1800, "magic", 0x57494e47), (0x1804, "abi", 0x00020000), (0x1808, "build", build),
-            (0x180c, "caps", 0), (0x1810, "status", 1)]
-    if m["registers"] != [dict(address=a, name=n, value=v, access="RO") for a, n, v in regs]:
+            (0x180c, "caps", 0x20), (0x1810, "status", 1)]
+    counters = [(0x1824, "clk_audio_count", 49_152_000), (0x1828, "clk_rmii_count", 50_000_000)]
+    if (m["registers"] != [dict(address=a, name=n, value=v, access="RO") for a, n, v in regs] or
+        m["counters"] != [dict(address=a, name=n, nominal_hz=hz, access="RO") for a, n, hz in counters]):
         raise ValueError("unexpected register contract")
     lines = [f"#define FABRIC_BUILD_ID 0x{build:08x}u", "static const struct input inputs[] = {"]
     lines += [f'    {{"{name}", {len(data)}, "{hashlib.sha256(data).hexdigest()}"}},' for name, data in inputs.items()]
     lines += ["};", "static const struct { uint32_t addr, value; const char *name; } identity[] = {"]
     lines += [f'    {{0x{a:04x}u, 0x{v:08x}u, "{n}"}},' for a, n, v in regs]
+    # R2 gates the result; M3 is reported but not used by this image.
+    lines += ["};", "static const struct { uint32_t addr, hz; const char *name; bool required; } counters[] = {"]
+    lines += [f'    {{0x{a:04x}u, {hz}u, "{n}", {"true" if n == "clk_audio_count" else "false"}}},'
+              for a, n, hz in counters]
     return "\n".join([*lines, "};", ""])
 
 

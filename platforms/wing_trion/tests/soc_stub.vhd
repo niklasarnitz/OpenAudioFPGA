@@ -1,13 +1,16 @@
 -- SPDX-License-Identifier: GPL-3.0-only
 -- Simulation-only stand-in for the LiteX Verilog SoC (gateware/openaudio_soc.v),
--- which GHDL cannot elaborate. tb_wing_pads plays the host through soc_stub_pkg:
--- the WING CSR outputs come from these signals and start at their LiteX reset
--- values. tb_ss1.v checks the real CSR bank, its reset values and SPI path.
+-- which GHDL cannot elaborate. tb_wing_pads/tb_wing_clocks play the host through
+-- soc_stub_pkg: the WING CSR outputs come from these signals and start at their
+-- LiteX reset values; the counter inputs are mirrored back. tb_ss1.v checks the
+-- real CSR bank, its reset values and SPI path.
 library ieee;
 use ieee.std_logic_1164.all;
 
 package soc_stub_pkg is
     signal io_enable : std_logic_vector(2 downto 0) := "000";
+    -- What the CSR bank would read: BCLK, CLKIN, RMII, audio counts (from MSB).
+    signal clock_counts : std_logic_vector(127 downto 0);
 end package;
 
 library ieee;
@@ -23,6 +26,7 @@ entity openaudio_soc is
         wing_status : in std_logic_vector(31 downto 0);
         wing_reset_release, wing_audio_enable, wing_audio_valid : out std_logic_vector(3 downto 0);
         wing_io_enable : out std_logic_vector(2 downto 0);
+        wing_clk_audio_count, wing_clk_rmii_count, wing_dsp_clkin_count, wing_dsp_bclk_count : in std_logic_vector(31 downto 0);
         routing_wb_adr : out std_logic_vector(29 downto 0);
         routing_wb_dat_w : out std_logic_vector(31 downto 0);
         routing_wb_dat_r : in std_logic_vector(31 downto 0);
@@ -49,6 +53,7 @@ begin
     wing_audio_enable <= (others => '0');
     wing_audio_valid <= (others => '0');
     wing_io_enable <= io_enable;
+    clock_counts <= wing_dsp_bclk_count & wing_dsp_clkin_count & wing_clk_rmii_count & wing_clk_audio_count;
     routing_wb_adr <= (others => '0'); routing_wb_dat_w <= (others => '0'); routing_wb_sel <= (others => '0');
     routing_wb_cyc <= '0'; routing_wb_stb <= '0'; routing_wb_we <= '0';
     routing_wb_cti <= (others => '0'); routing_wb_bte <= (others => '0');

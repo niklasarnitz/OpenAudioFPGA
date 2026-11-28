@@ -10,7 +10,9 @@ module tb_ss1;
     always #10 clk = ~clk;
     openaudio_soc dut (.clk_sys(clk), .spibone_clk(sck), .spibone_cs_n(cs_n),
         .spibone_mosi(mosi), .spibone_miso(miso), .wing_status(32'h1),
-        .wing_reset_release(reset_release), .wing_io_enable(io_enable));
+        .wing_reset_release(reset_release), .wing_io_enable(io_enable),
+        .wing_clk_audio_count(32'h11223344), .wing_clk_rmii_count(32'h55667788),
+        .wing_dsp_clkin_count(32'h99aabbcc), .wing_dsp_bclk_count(32'hddeeff00));
 
     task byte_io(input [7:0] data, output reg [7:0] got);
         integer bit_index;
@@ -75,9 +77,13 @@ module tb_ss1;
         read_word(32'h1800, 32'h57494e47);
         read_word(32'h1804, 32'h00020000);
         read_word(32'h1808, build_id);
-        read_word(32'h180c, 32'h0000001f);
+        read_word(32'h180c, 32'h0000003f);
         read_word(32'h1810, 32'h00000001);
         read_word(32'h1820, 32'h00000000);
+        read_word(32'h1824, 32'h11223344);
+        read_word(32'h1828, 32'h55667788);
+        read_word(32'h182c, 32'h99aabbcc);
+        read_word(32'h1830, 32'hddeeff00);
         write_word(32'h1814, 32'h0000000f);
         if (reset_release !== 4'b1011) $fatal(1, "DSP3 reset must stay masked");
         if (io_enable !== 0) $fatal(1, "a DSP reset write must not enable W9/sync/L5 pads");
@@ -90,7 +96,7 @@ module tb_ss1;
         read_word(32'h1820, 32'h00000007);
         write_word(32'h1820, 32'h00000000);
         if (io_enable !== 0) $fatal(1, "clearing wing_io_enable must hold the pads low again");
-        $display("SS1: WING identity, READY, reset mask and pad enables passed");
+        $display("SS1: WING identity, READY, reset mask, pad enables and clock counters passed");
         $finish;
     end
 endmodule

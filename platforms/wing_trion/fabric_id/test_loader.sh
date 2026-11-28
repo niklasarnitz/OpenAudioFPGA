@@ -31,7 +31,9 @@ run() {
     if [[ $name != no-approval ]]; then test ! -e "$runfs/omc-wing-fpga.json"; fi
 }
 run no-approval 1 'stage=manual-approval offline=untouched' 'probes=0 reads=0'
-run pass 0 'result=pass cdone=1 offline=yes' 'probes=1 reads=5' "$ack"
+run pass 0 'result=pass cdone=1 offline=yes' 'probes=1 reads=9' "$ack"
+run slow-r2 1 'stage=clk_audio_count offline=yes' 'probes=1 reads=9' "$ack"
+run no-m3 0 'clock=clk_rmii_count address=0x1828 hz=0 nominal_hz=50000000 ppm=-1000000.0' 'probes=1 reads=9' "$ack"
 run no-done 1 'stage=cdone-not-high-after-upload offline=yes' 'probes=0 reads=0' "$ack"
 run early-done 1 'stage=cdone-high-before-upload offline=yes' 'complete_bytes=0 probes=0 reads=0' "$ack"
 run short 1 'stage=short-or-failed-upload offline=yes' 'complete_bytes=0 probes=0 reads=0' "$ack"

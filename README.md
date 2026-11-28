@@ -153,6 +153,16 @@ B enable) and 31 (L5); its host releases L5, waits 20 ms, releases W9 and
 waits another 20 ms. The host sets `wing_io_enable` only after it has verified
 the fabric identity. The fabric-ID image drives all six pads constant low.
 
+For clock checks without a scope, both images count rising edges in
+free-running 32-bit CSRs (capability bit 5): `wing_clk_audio_count` `0x1824`
+(R2, nominal 49.152 MHz) and `wing_clk_rmii_count` `0x1828` (M3, 50 MHz, Gray
+coded into the R2 domain). The product image adds the fabric-derived
+`wing_dsp_clkin_count` `0x182c` (12.288 MHz) and `wing_dsp_bclk_count` `0x1830`
+(24.576 MHz); these two stand still while the frame is held in reset. Read a
+counter twice about a second apart and divide the modulo-2^32 difference by
+the host's elapsed `CLOCK_MONOTONIC_RAW` time. Product capabilities are `0x3f`,
+fabric-ID capabilities `0x20`; ABI 2 is unchanged.
+
 `csr.csv`, `csr.json`, and `software/include/generated/csr.h` come from the
 same LiteX generation as the image. `--bind build/wing-b` (output directory
 first or last) verifies the native passive-x1 preamble and digests and produces

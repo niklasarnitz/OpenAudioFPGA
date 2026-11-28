@@ -46,7 +46,23 @@ architecture rtl of wing_common is
     attribute async_reg of rmii_started, observe_meta, observe_sync : signal is true;
     signal from_dsp_valid, to_dsp_enable : std_logic_vector(G_DSP_LANES - 1 downto 0);
     signal io_bits : std_logic_vector(2 downto 0);
+    -- Free-running edge counters for scope-less clock checks (wing_*_count CSRs).
+    -- No reset: the host differences two reads, modulo 2^32.
+    signal audio_count, rmii_count, rmii_binary, clkin_count, bclk_count : unsigned(31 downto 0) := (others => '0');
+    signal rmii_gray, rmii_gray_meta, rmii_gray_sync : std_logic_vector(31 downto 0) := (others => '0');
+    signal clkin, bclk, clkin_last, bclk_last : std_logic := '0';
+    signal clock_counts : std_logic_vector(127 downto 0);
+    attribute async_reg of rmii_gray_meta, rmii_gray_sync : signal is true;
     constant RESET_MASK : std_logic_vector(3 downto 0) := "1011";
+    function gray_to_binary(gray : std_logic_vector(31 downto 0)) return unsigned is
+        variable result : unsigned(31 downto 0);
+    begin
+        result(31) := gray(31);
+        for i in 30 downto 0 loop
+            result(i) := result(i + 1) xor gray(i);
+        end loop;
+        return result;
+    end;
     function lane_owner(packed : std_logic_vector; n : natural) return natural is
     begin
         return to_integer(unsigned(packed(2*n+1 downto 2*n)));
@@ -57,6 +73,9 @@ begin
     process(clk_rmii)
     begin
         if rising_edge(clk_rmii) then
+            rmii_binary <= rmii_binary + 1;
+            -- Registered Gray code: one bit changes per RMII edge.
+            rmii_gray <= std_logic_vector(rmii_binary xor shift_right(rmii_binary, 1));
             rmii_started <= rmii_started(2 downto 0) & audio_ready;
             rx_dv <= rmii_crs_dv;
             rx_dibits <= rmii_rxd;
@@ -71,6 +90,15 @@ begin
         variable permit : std_logic_vector(3 downto 0);
     begin
         if rising_edge(clk_audio) then
+            audio_count <= audio_count + 1;
+            rmii_gray_meta <= rmii_gray;
+            rmii_gray_sync <= rmii_gray_meta;
+            rmii_count <= gray_to_binary(rmii_gray_sync);
+            -- CLKIN and BCLK are generated in this domain; count their rising edges.
+            clkin_last <= clkin;
+            bclk_last <= bclk;
+            if clkin = '1' and clkin_last = '0' then clkin_count <= clkin_count + 1; end if;
+            if bclk = '1' and bclk_last = '0' then bclk_count <= bclk_count + 1; end if;
             started <= started(2 downto 0) & '1';
             audio_ready <= ready;
             observe_meta <= bench_observe;
@@ -99,7 +127,10 @@ begin
     -- No reset or default path releases W9, L5 or the sync pads; only the
     -- host does, after it has confirmed the fabric identity.
     io_enable <= io_bits;
-    dsp_clkin <= not phase(1);
+    clkin <= not phase(1);
+    dsp_clkin <= clkin;
+    dsp_bclk <= bclk;
+    clock_counts <= std_logic_vector(bclk_count & clkin_count & rmii_count & audio_count);
 
     lanes : for i in 0 to G_DSP_LANES - 1 generate
         from_dsp_valid(i) <= accepting(lane_owner(G_RX_DSP, i));
@@ -122,10 +153,10 @@ begin
             G_AES50_PORTS => G_AES50_PORTS, G_AES50_FIRST_LINE => 0,
             G_AES50_UART_AUX => false, G_AES50_TDM_AUX => false, G_PLATFORM_ID => 3)
         port map (
-            clk_fs1024_i => clk_audio, clk50_i => clk_rmii, clk_fs512_o => dsp_bclk,
+            clk_fs1024_i => clk_audio, clk50_i => clk_rmii, clk_fs512_o => bclk,
             clk_fs256_o => open, fsync_o => open, frame_reset_i => rst,
             frame_phase_o => phase, frame_ready_o => ready, frame_status_extra_i => observe_sync,
-            wing_io_enable_o => io_bits,
+            wing_io_enable_o => io_bits, wing_clock_counts_i => clock_counts,
             dsp_tdm_i => dsp_return, dsp_valid_i => from_dsp_valid, dsp_tdm_o => dsp_send,
             dsp_tx_enable_i => to_dsp_enable,
             dsp_reset_release_o => req_reset, dsp_audio_enable_o => req_fs, dsp_audio_valid_o => req_valid,

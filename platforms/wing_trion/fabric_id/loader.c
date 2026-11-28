@@ -26,6 +26,10 @@
 #define CONTROL_SPI "/dev/spibone0"
 #define SPI_HZ 2000000u
 #define ACK "LOAD FABRIC ID: RAM, ISOLATION AND R2 VERIFIED"
+/* Gross clock check: separates a wrong or missing Si5351 output from a correct
+ * one; crystal accuracy is far inside it. The SPI read brackets add an
+ * uncertainty of roughly 150 ppm over the one-second window. */
+#define CLOCK_PPM_LIMIT 500.0
 _Static_assert(SPIBONE_IOC_WING_ENABLE == _IOW(0xB5, 8, uint32_t), "wrong SPIBone UAPI");
 
 struct input { const char *name; size_t size; const char *hash; };
@@ -179,6 +183,46 @@ static void upload(int done, const uint8_t *image, size_t length) {
     /* Hold the CRESET request high until test exit; then rely on verified board bias. */
 }
 
+static uint64_t raw_ns(void) {
+    struct timespec now;
+    require(!clock_gettime(CLOCK_MONOTONIC_RAW, &now), "clock-monotonic-raw");
+    return (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
+}
+
+struct sample { uint32_t count; uint64_t before, after; };
+
+static struct sample read_counter(int done, uint32_t addr) {
+    struct spibone_wb_xfer reg = {.addr = addr};
+    struct sample sample = {.before = raw_ns()};
+    require(cdone(done) && !ioctl(ctrl, SPIBONE_IOC_PEEK, &reg), "ss1-peek");
+    sample.after = raw_ns();
+    sample.count = reg.val;
+    return sample;
+}
+
+/* Two reads one second apart; Hz from the midpoints of the bracketed reads. */
+static void measure_clocks(int done) {
+    enum { N = sizeof counters / sizeof *counters };
+    struct sample first[N], second[N];
+    for (size_t i = 0; i < N; ++i) first[i] = read_counter(done, counters[i].addr);
+    ms(1000);
+    for (size_t i = 0; i < N; ++i) second[i] = read_counter(done, counters[i].addr);
+    for (size_t i = 0; i < N; ++i) {
+        double span = ((double)second[i].before + (double)second[i].after -
+                       (double)first[i].before - (double)first[i].after) / 2e9;
+        double bracket = ((double)(first[i].after - first[i].before) +
+                          (double)(second[i].after - second[i].before)) / 2e9;
+        double hz = (uint32_t)(second[i].count - first[i].count) / span;
+        double ppm = (hz / counters[i].hz - 1) * 1e6;
+        bool pass = ppm <= CLOCK_PPM_LIMIT && ppm >= -CLOCK_PPM_LIMIT;
+        printf("WING_FABRIC_ID_V1 clock=%s address=0x%04x hz=%.0f nominal_hz=%u ppm=%+.1f "
+               "uncertainty_ppm=%.0f limit_ppm=%.0f required=%s verdict=%s\n", counters[i].name,
+               counters[i].addr, hz, counters[i].hz, ppm, bracket / span * 1e6, CLOCK_PPM_LIMIT,
+               counters[i].required ? "yes" : "no", pass ? "pass" : "fail");
+        require(pass || !counters[i].required, counters[i].name);
+    }
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     require(argc == 2 && !strcmp(argv[1], ACK) && geteuid() == 0, "manual-approval");
@@ -204,6 +248,8 @@ int main(int argc, char **argv) {
                identity[i].name, reg.addr, reg.val, identity[i].value);
         require(reg.val == identity[i].value, identity[i].name);
     }
+    require(cdone(done), "cdone-lost");
+    measure_clocks(done);
     require(cdone(done), "cdone-lost");
     require(offline(), "ss1-offline-after-probe");
     puts("WING_FABRIC_ID_V1 result=pass cdone=1 offline=yes audio_qualified=no");

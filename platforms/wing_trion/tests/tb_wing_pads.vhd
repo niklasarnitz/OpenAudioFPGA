@@ -12,7 +12,7 @@ end entity;
 
 architecture sim of tb_wing_pads is
     signal clk_audio, clk_rmii, clk_ref : std_logic := '0';
-    signal w9, l5, a_d, a_de, b_d, b_de : std_logic;
+    signal w9, l5, a_d, a_de, b_d, b_de, mdc, mdio_pad : std_logic;
     signal done : boolean := false;
 begin
     clk_audio <= not clk_audio after 10.172526 ns when not done;
@@ -31,7 +31,7 @@ begin
             phy_b_dv => '0', phy_b_rxd0 => '0', phy_b_rxd1 => '0',
             sync_b_a_observe => '0', sync_b_b_observe => '0',
             phy_ab_reset_n => w9, phy_l5_reset_n => l5, sync_b_a_d => a_d, sync_b_a_de => a_de,
-            sync_b_b_d => b_d, sync_b_b_de => b_de);
+            sync_b_b_d => b_d, sync_b_b_de => b_de, phy_mdc => mdc, phy_mdio => mdio_pad);
 
     process
         procedure expect(w9_on, sync_on, l5_on : boolean; what : string) is
@@ -53,7 +53,17 @@ begin
         for i in 1 to 2000 loop
             wait until falling_edge(clk_audio);
             expect(false, false, false, "before wing_io_enable");
+            assert mdc = '0' and mdio_pad = '0' report "MDC/MDIO not low before the host writes" severity failure;
         end loop;
+        -- MDC (AA10) and MDIO (AB10) follow wing_mdio bits 0 and 1.
+        mdio <= "01";
+        wait until falling_edge(clk_audio);
+        assert mdc = '1' and mdio_pad = '0' report "wing_mdio bit 0 must drive MDC only" severity failure;
+        mdio <= "10";
+        wait until falling_edge(clk_audio);
+        assert mdc = '0' and mdio_pad = '1' report "wing_mdio bit 1 must drive MDIO only" severity failure;
+        mdio <= "00";
+        wait until falling_edge(clk_audio);
         -- The AES50 core holds its PHY reset for 1 ms; force its release to
         -- see that W9 follows it only once enabled.
         core_phy_reset <= force "1";
@@ -77,7 +87,7 @@ begin
         io_enable <= "000";
         wait until falling_edge(clk_audio);
         expect(false, false, false, "cleared");
-        report "W9, L5 and Port B sync pads driven low until wing_io_enable, independent bits, low after clear";
+        report "W9, L5 and Port B sync pads driven low until wing_io_enable, independent bits, low after clear; MDC/MDIO follow wing_mdio";
         done <= true;
         wait;
     end process;

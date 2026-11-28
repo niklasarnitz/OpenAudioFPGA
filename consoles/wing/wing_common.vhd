@@ -30,6 +30,8 @@ entity wing_common is
         -- until its bit is set: (0) W9, (1) the four Port B sync D/DE
         -- drivers, (2) L5.
         io_enable : out std_logic_vector(2 downto 0);
+        -- CSR wing_mdio (power-up 0): (0) MDC on AA10, (1) MDIO on AB10.
+        mdio : out std_logic_vector(1 downto 0);
         bench_observe : in std_logic := '0'
     );
 end entity;
@@ -173,7 +175,7 @@ begin
             clk_fs1024_i => clk_audio, clk50_i => clk_rmii, clk_fs512_o => bclk,
             clk_fs256_o => open, fsync_o => open, frame_reset_i => rst,
             frame_phase_o => phase, frame_ready_o => ready, frame_status_extra_i => observe_sync,
-            wing_io_enable_o => io_bits, wing_clock_counts_i => clock_counts,
+            wing_io_enable_o => io_bits, wing_mdio_o => mdio, wing_clock_counts_i => clock_counts,
             dsp_tdm_i => dsp_return, dsp_valid_i => from_dsp_valid, dsp_tdm_o => dsp_send,
             dsp_tx_enable_i => to_dsp_enable,
             dsp_reset_release_o => req_reset, dsp_audio_enable_o => req_fs, dsp_audio_valid_o => req_valid,

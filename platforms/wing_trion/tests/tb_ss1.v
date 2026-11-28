@@ -7,10 +7,11 @@ module tb_ss1;
     wire miso;
     wire [3:0] reset_release;
     wire [2:0] io_enable;
+    wire [1:0] mdio;
     always #10 clk = ~clk;
     openaudio_soc dut (.clk_sys(clk), .spibone_clk(sck), .spibone_cs_n(cs_n),
         .spibone_mosi(mosi), .spibone_miso(miso), .wing_status(32'h1),
-        .wing_reset_release(reset_release), .wing_io_enable(io_enable),
+        .wing_reset_release(reset_release), .wing_io_enable(io_enable), .wing_mdio(mdio),
         .wing_clk_audio_count(32'h11223344), .wing_clk_ref_count(32'h55667788),
         .wing_clk_rmii_count(32'h99aabbcc), .wing_dsp_bclk_count(32'hddeeff00));
 
@@ -74,10 +75,11 @@ module tb_ss1;
         #1000;
         if (reset_release !== 4'b1111) $fatal(1, "DSP resets must power up released, as stock");
         if (io_enable !== 0) $fatal(1, "W9/sync/L5 pad enables must power up low");
+        if (mdio !== 0) $fatal(1, "MDC/MDIO must power up low, as stock");
         read_word(32'h1800, 32'h57494e47);
         read_word(32'h1804, 32'h00020000);
         read_word(32'h1808, build_id);
-        read_word(32'h180c, 32'h0000003f);
+        read_word(32'h180c, 32'h0000007f);
         read_word(32'h1810, 32'h00000001);
         read_word(32'h1820, 32'h00000000);
         read_word(32'h1824, 32'h11223344);
@@ -99,7 +101,14 @@ module tb_ss1;
         read_word(32'h1820, 32'h00000007);
         write_word(32'h1820, 32'h00000000);
         if (io_enable !== 0) $fatal(1, "clearing wing_io_enable must hold the pads low again");
-        $display("SS1: WING identity, READY, reset mask, pad enables and clock counters passed");
+        read_word(32'h1834, 32'h00000000);
+        write_word(32'h1834, 32'h00000002);
+        if (mdio !== 2'b10) $fatal(1, "wing_mdio bit 1 is MDIO (AB10), bit 0 MDC (AA10)");
+        write_word(32'h1834, 32'h00000001);
+        if (mdio !== 2'b01) $fatal(1, "wing_mdio bit 0 is MDC (AA10)");
+        write_word(32'h1834, 32'h00000000);
+        if (mdio !== 0 || io_enable !== 0) $fatal(1, "MDIO writes must not touch other pads");
+        $display("SS1: WING identity, READY, reset mask, pad enables, clock counters and MDIO passed");
         $finish;
     end
 endmodule

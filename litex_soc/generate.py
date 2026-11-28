@@ -99,6 +99,7 @@ _io = [
         Subsignal("audio_enable", Pins(4)),
         Subsignal("audio_valid", Pins(4)),
         Subsignal("io_enable", Pins(3)),
+        Subsignal("mdio", Pins(2)),
         Subsignal("clk_audio_count", Pins(32)),
         Subsignal("clk_ref_count", Pins(32)),
         Subsignal("clk_rmii_count", Pins(32)),
@@ -220,8 +221,13 @@ class WingCSRs(LiteXModule):
         for counter in counters:
             setattr(self, counter, CSRStatus(32, name=counter))
         self.comb += [getattr(self, c).status.eq(getattr(pads, c)) for c in counters]
+        # Host bit-banged MDC (bit 0, AA10) and MDIO (bit 1, AB10), reset 0: the
+        # stock image drives both from its control register (creg0 bits 15/16)
+        # as plain outputs, low until written, and never reads MDIO back.
+        self.mdio = CSRStorage(2, name="mdio")
         self.comb += [
             pads.io_enable.eq(self.io_enable.storage),
+            pads.mdio.eq(self.mdio.storage),
             self.magic.status.eq(WING_MAGIC), self.abi_version.status.eq(WING_ABI),
             self.build_id.status.eq(build_id), self.capabilities.status.eq(capabilities(aes50_ports)),
             self.status.status.eq(pads.status),
@@ -295,7 +301,7 @@ class OpenAudioSoC(SoCCore):
         else:
             # Common HDL interface; no WING CSR bank or behavior on X32.
             self.comb += [p.eq(0) for p in (wing_pads.reset_release, wing_pads.audio_enable, wing_pads.audio_valid,
-                                            wing_pads.io_enable)]
+                                            wing_pads.io_enable, wing_pads.mdio)]
 
         for name, origin, size in WB_SLAVES:
             iface = wishbone.Interface(data_width=32, adr_width=30)

@@ -187,6 +187,13 @@ every DSP is out of reset until the host clears its bit. The stock host boots
 a DSP by pulsing its reset low for 2 ms and waiting 2 ms before the SPI
 transfer. The fabric-ID image drives all four high. AB9 is not a DSP reset.
 
+AA10 (MDC) and AB10 (MDIO) are plain outputs driven by `wing_mdio` (`0x1834`,
+reset 0, capability bit 6): bit 0 MDC, bit 1 MDIO. Stock drives them from
+creg0 bits 15/16, low until written, and its host bit-bangs one clause-22
+write (PHY address 0, BMCR = `0x2100`: 100 Mb/s, full duplex, autonegotiation
+off) twice, 20 ms after releasing W9, and only when GPIO6_IO03 reads 0. MDIO
+is never read back, so the pad has no input path.
+
 For clock checks without a scope, both images count rising edges in
 free-running 32-bit CSRs (capability bit 5): `wing_clk_audio_count` `0x1824`
 (E3 through PLL_TL0, nominal 49.152 MHz) and `wing_clk_ref_count` `0x1828`
@@ -195,7 +202,7 @@ domain). The product image adds `wing_clk_rmii_count` `0x182c` (2 × R2,
 50 MHz, the RMII REF) and `wing_dsp_bclk_count` `0x1830` (24.576 MHz), which
 stands still while the frame is held in reset. Read a
 counter twice about a second apart and divide the modulo-2^32 difference by
-the host's elapsed `CLOCK_MONOTONIC_RAW` time. Product capabilities are `0x3f`,
+the host's elapsed `CLOCK_MONOTONIC_RAW` time. Product capabilities are `0x7f`,
 fabric-ID capabilities `0x20`; ABI 2 is unchanged.
 
 `csr.csv`, `csr.json`, and `software/include/generated/csr.h` come from the

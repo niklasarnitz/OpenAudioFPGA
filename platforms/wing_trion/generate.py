@@ -68,6 +68,9 @@ PORT_B = {
     # Second PHY reset candidate; which PHY it serves is not established.
     "phy_l5_reset_n": ("out", "L5", "GPIOL_71", "io_enable(2)"),
 }
+# Stock creg0 bits 15/16: plain outputs, low until written; its host bit-bangs
+# a clause-22 write to PHY address 0 on them and never reads MDIO back.
+MDIO = {"phy_mdc": ("AA10", "GPIOB_TXN26", "mdio(0)"), "phy_mdio": ("AB10", "GPIOB_TXP26", "mdio(1)")}
 
 
 def emit_top(out, profile, count):
@@ -112,6 +115,8 @@ def emit_top(out, profile, count):
 
     for name, location in RMII_REFS.items():
         pin(name, "clkout", location, None)
+    for name, (ball, resource, signal) in MDIO.items():
+        pin(name, "out", (ball, resource), signal)
     for name, (mode, ball, resource, signal) in PORT_B.items():
         # Profile 0 retains the exact same physical clock and stimulus pads.
         if not count and mode == "out":
@@ -162,6 +167,7 @@ architecture rtl of wing_fpga is
     signal dv, txen, phy_reset, sync_a_tx, sync_a_de, sync_b_tx, sync_b_de : std_logic_vector({count - 1} downto 0);
     signal sync_a_rx, sync_b_rx : std_logic_vector({count - 1} downto 0);
     signal io_enable : std_logic_vector(2 downto 0);
+    signal mdio : std_logic_vector(1 downto 0);
     signal rxd, txd : std_logic_vector({2*count - 1} downto 0);
     signal stimulus : std_logic_vector(15 downto 0) := x"19C1";
     signal observed : std_logic := '0';
@@ -173,7 +179,7 @@ begin
         port map (clk_audio, clk_rmii, clk_ref, host_sck, host_mosi, ctrl_cs_n, dsp_cs_n,
                   host_miso_out, host_miso_oe, bclk, dpi_miso, dpi_sel, dpi_sck, dpi_mosi,
                   reset_n, fs, from_dsp, to_dsp, dv, sync_a_rx, sync_b_rx, rxd,
-                  txen, phy_reset, sync_a_tx, sync_a_de, sync_b_tx, sync_b_de, txd, io_enable, observed);
+                  txen, phy_reset, sync_a_tx, sync_a_de, sync_b_tx, sync_b_de, txd, io_enable, mdio, observed);
 {chr(10).join(assignments)}
 end architecture;
 """)

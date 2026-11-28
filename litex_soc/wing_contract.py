@@ -32,6 +32,13 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def source_commit():
+    """The checkout commit, and whether tracked files differ from it."""
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    dirty = subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=ROOT).returncode != 0
+    return head, dirty
+
+
 def source_digest(aes50_ports):
     digest = hashlib.sha256()
     digest.update(bytes([aes50_ports]))
@@ -74,6 +81,7 @@ def export_wing(output, digest, aes50_ports=1):
     manifest = dict(
         schema_version=2, target="wing-compact-t55f484-fork", device="T55F484", toolchain="Efinity 2026.1.132",
         abi_version=WING_ABI, magic=WING_MAGIC, build_id=int(digest[:8], 16), source_sha256=digest,
+        source_commit=source_commit()[0], source_dirty=source_commit()[1],
         feature_flags=capabilities(aes50_ports), num_inputs=768, num_outputs=768,
         num_aes50_ports=aes50_ports, aes50_ports=[dict(port="B", rx=48, tx=48)] if aes50_ports else [],
         benchmark_only=aes50_ports != 1, audio_data_width=32,
@@ -92,9 +100,15 @@ def export_wing(output, digest, aes50_ports=1):
     manifest["dsp_board_profile_sha256"] = sha256(profile_path)
     shutil.copyfile(profile_path, out / "dsp_board_profile.json")
     channels = {"sources": [], "destinations": []}
+    # Capacity is not availability: a DSP without a controllable reset (DSP3,
+    # A9 must stay an input) can never boot, so it gets no live routes.
+    manifest["unavailable_dsp"] = [dict(dsp=dsp["id"], reason="no qualified reset control")
+                                   for dsp in profile["dsp"] if not dsp["reset_n"]]
     for key, direction, first in (("sources", "tx", 1), ("destinations", "rx", 0)):
         for dsp in profile["dsp"]:
             assert dsp["slots_used"] <= len(dsp[direction]) * profile["slots"]
+            if not dsp["reset_n"]:
+                continue
             for slot_id in range(dsp["slots_used"]):
                 lane, slot = divmod(slot_id, profile["slots"])
                 channels[key].append(dict(id=dsp["first_id"] + slot_id + first, dsp=dsp["id"], lane=lane,

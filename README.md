@@ -170,6 +170,9 @@ first or last) verifies the native passive-x1 preamble and digests and produces
 the image only under a separately qualified loader policy. ABI 2 has routing
 base `0x80000000` (not the Recovery `0x1000`), 768 10-bit words, and OFF=0;
 only IDs in `channels.sources` / `channels.destinations` are available.
+Sources are 1-based (0 = OFF), destinations 0-based. DSP3 has no reset control,
+so the manifest lists it under `unavailable_dsp` and gives it no channels.
+`source_commit` / `source_dirty` record the generating checkout.
 See [SPIBone driver](driver/spibone/README.md) for SS0 vs SS1 and online checks.
 
 For offline identity-only checks, see the [separate fabric-ID target](platforms/wing_trion/fabric_id/README.md).

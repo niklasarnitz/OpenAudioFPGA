@@ -5,7 +5,7 @@
 #include "loader.c"
 
 enum { MOCK_CTRL=101, MOCK_CFG, MOCK_CHIP, MOCK_DONE, MOCK_RESET };
-static bool released, mode_set, online;
+static bool released, mode_set, online, trailer;
 static unsigned reads, probes;
 static size_t transferred;
 static const char *test, *fixture;
@@ -88,6 +88,14 @@ int __wrap_ioctl(int fd, unsigned long code, ...) {
         if (code == SPI_IOC_WR_MAX_SPEED_HZ) { assert(*(uint32_t *)arg == 2000000); return 0; }
         assert(code == SPI_IOC_MESSAGE(1) && mode_set && released && !online && !probes);
         const struct spi_ioc_transfer *x = arg;
+        if (transferred == inputs[1].size) {
+            /* Exactly one 16 x 0xFF trailer after the complete image, as stock. */
+            static const uint8_t ones[16] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+                                             0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+            assert(!trailer && x->len == 16 && !memcmp(ones, (const void *)(uintptr_t)x->tx_buf, 16));
+            trailer = true;
+            return 16;
+        }
         assert(x->len && x->len <= 1024 && x->len <= inputs[1].size-transferred);
         assert(x->speed_hz == 2000000 && x->bits_per_word == 8 && !x->rx_buf && !x->cs_change);
         char path[256];
@@ -124,7 +132,7 @@ int __wrap_ioctl(int fd, unsigned long code, ...) {
     if (fd == MOCK_DONE) {
         assert(code == GPIO_V2_LINE_GET_VALUES_IOCTL);
         struct gpio_v2_line_values *values = arg;
-        values->bits = released && (transferred == inputs[1].size || !strcmp(test, "early-done"));
+        values->bits = released && (trailer || !strcmp(test, "early-done"));
         if (!strcmp(test, "no-done") || (!strcmp(test, "drop-done") && reads == 5)) values->bits = 0;
         return 0;
     }

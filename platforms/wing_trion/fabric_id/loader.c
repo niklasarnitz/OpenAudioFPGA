@@ -176,6 +176,12 @@ static void upload(int done, const uint8_t *image, size_t length) {
         require(ioctl(cfg, SPI_IOC_MESSAGE(1), &xfer) == (int)count, "short-or-failed-upload");
         off += count;
     }
+    /* As stock: 16 bytes of 0xFF after the image clock the T55 into user mode. */
+    static const uint8_t trailer[16] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+                                        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+    struct spi_ioc_transfer tail = {.tx_buf = (uintptr_t)trailer, .len = sizeof trailer,
+                                    .speed_hz = SPI_HZ, .bits_per_word = 8};
+    require(ioctl(cfg, SPI_IOC_MESSAGE(1), &tail) == (int)sizeof trailer, "short-or-failed-upload");
     for (unsigned i = 0; i < 100 && !cdone(done); ++i) ms(1);
     require(cdone(done), "cdone-not-high-after-upload");
     printf("WING_FABRIC_ID_V1 cdone=1 stage=uploaded bytes=%zu offset=0\n", length);

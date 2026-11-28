@@ -59,9 +59,9 @@ so the bus driver creates the client devices itself and the clients read `reg`.
 ### WING: configuration and control use different chip selects
 
 Set `compatible = "openmixer,wing-spibone"`, `reg = <1>` and
-`spi-max-frequency = <2000000>` on ECSPI2, with an active-low **GPIO** CS1 (V6
-at the FPGA), SPI mode 0, MSB first, eight bits. Do not set `litex,online-at-probe`
-or attach Wishbone children. A sole bound instance is `/dev/spibone0`; the node
+`spi-max-frequency = <2000000>` on ECSPI2, with an active-low **GPIO** CS1 (J2
+at the FPGA, i.MX GPIO2_26, stock's register select), SPI mode 0, MSB first,
+eight bits. Do not set `litex,online-at-probe` or attach Wishbone children. A sole bound instance is `/dev/spibone0`; the node
 may exist before configuration, but ordinary transactions then return `ENODEV`.
 The driver does not request PROG_B or CDONE. The existing loader owns those
 lines and programs the native passive x1 image on SS0 with `SPI_NO_CS`.

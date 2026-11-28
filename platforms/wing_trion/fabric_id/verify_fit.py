@@ -58,7 +58,7 @@ def verify_dtb(path):
     mux = soc + "/pinctrl@20e0000"
     gpio2, gpio4 = soc + "/gpio@20a0000", soc + "/gpio@20a8000"
     cs = fdt(path, gpio2, "phandle", "x")
-    check(fdt(path, spi, "cs-gpios", "x") == f"{cs} 1a 1 {cs} 1b 1", "GPIO2_26/27 active-low only")
+    check(fdt(path, spi, "cs-gpios", "x") == f"{cs} 1b 1 {cs} 1a 1", "CS0 GPIO2_27 (V6), CS1 GPIO2_26 (J2), active-low")
     groups = {"ecspi2grp": "13c 50c 7f4 2 2 1b0b0 140 510 7fc 2 2 1b0b0 1d8 5a8 7f8 2 2 1b0b0",
               "t55csgrp": "1dc 5ac 0 5 0 1b0b0 1d4 5a4 0 5 0 1b0b0",
               "fpgactrlgrp": "124 4f4 0 5 0 1b0b0 fc 410 0 5 0 4001b008"}

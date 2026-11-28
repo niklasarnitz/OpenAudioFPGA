@@ -19,8 +19,10 @@ VERSION = "2026.1.132"
 AES50_REV = "bffe14e91636efe0c873adfc8244731d610f9e1c"
 HOST = {
     "host_sck": ("in", "W1", "GPIOL_01"), "host_mosi": ("in", "V2", "GPIOL_08"),
-    "host_miso": ("inout", "V1", "GPIOL_09"), "ctrl_cs_n": ("in", "V6", "GPIOL_04"),
-    "dsp_cs_n": ("in", "J2", "GPIOL_117"),
+    "host_miso": ("inout", "V1", "GPIOL_09"),
+    # As stock: J2 (i.MX GPIO2_26) low selects the registers, V6 (GPIO2_27)
+    # low the DSP passthrough. The DT lists GPIO2_27 as CS0 and GPIO2_26 as CS1.
+    "ctrl_cs_n": ("in", "J2", "GPIOL_117"), "dsp_cs_n": ("in", "V6", "GPIOL_04"),
 }
 # Stock clocking (3.1.2 PLL PCR and recovered netlist). E3 (GPIOL_160, Si5351
 # CLK4/5 = 1024 fs) is the only reference of PLL_TL0 (CLKIN index 3, M 12,

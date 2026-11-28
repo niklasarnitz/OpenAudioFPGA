@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT))
-from platforms.wing_trion.generate import HOST, PORT_B, emit_efinity
+from platforms.wing_trion.generate import HOST, PLLS, PORT_B, emit_efinity
 from migen import Case, Cat, ClockDomain, If, Module, Record, Signal
 from migen.genlib.cdc import MultiReg
 from migen.fhdl import verilog
@@ -19,9 +19,12 @@ from spi_bone import SPIBone
 
 BASE = "925cc382a2c65affa7866dc313d598a187b6d0d7"
 PROFILE = "wing-compact-t55-fabric-id-v1"
-CLOCK = 49152000
+CLOCK = 49152000  # E3 through PLL_TL0, as in the product image
+REFERENCE = 25000000  # R2 through PLL_BL0
 # Read-only edge counters at the product image's addresses (wing_*_count).
-COUNTERS = {0x1824: ("clk_audio_count", CLOCK), 0x1828: ("clk_rmii_count", 50000000)}
+COUNTERS = {0x1824: ("clk_audio_count", CLOCK), 0x1828: ("clk_ref_count", REFERENCE)}
+# Same PLL settings as the product image; only R2's own rate is needed here.
+FABRIC_PLLS = {"pll_audio": PLLS["pll_audio"], "pll_ref": {**PLLS["pll_ref"], "outputs": {"clk_ref": (1, 8)}}}
 IMAGE = "wing-fpga.hex.bin"
 # W9, L5 and the Port B sync D/DE pads are constant low, which is the stock
 # image's level until its host sets the matching control bits and the
@@ -31,11 +34,14 @@ FIXED = ("phy_ab_reset_n", "phy_l5_reset_n", "phy_b_txen", "sync_b_a_d", "sync_b
 # The four active-low DSP resets (U12, B14, A9, A2) are constant high: stock
 # releases them from configuration on and only its host pulses them low.
 HIGH = tuple(f"dsp{n}_reset_n" for n in range(1, 5))
-PIN_SCHEMA = dict(HOST)
+PIN_SCHEMA = {ref: ("pllin", ball, resource) for ref, ball, resource in (p["ref"] for p in FABRIC_PLLS.values())}
+PIN_SCHEMA.update(HOST)
 for name in (*FIXED, "sync_b_a_observe", "sync_b_b_observe"):
     PIN_SCHEMA[name] = PORT_B[name][:3]
 for dsp in json.loads((ROOT / "consoles/wing/profile-tdm16.json").read_text())["dsp"]:
     PIN_SCHEMA[f"dsp{dsp['id']}_reset_n"] = ("out", *dsp["reset_n"])
+    # As stock and the product image: R2 on every DSP CLKIN (DS 3, slew).
+    PIN_SCHEMA[f"dsp{dsp['id']}_clkin"] = ("clkout", *dsp["clkin"])
 
 
 def sha(data):
@@ -61,7 +67,9 @@ def generate(out):
 
     top = Module()
     top.clock_domains.cd_sys = ClockDomain("sys", reset_less=True)
-    io = {name: Signal(name=name) for name in PIN_SCHEMA if name != "host_miso"}
+    io = {name: Signal(name=name) for name, (mode, _, _) in PIN_SCHEMA.items()
+          if name != "host_miso" and mode not in ("pllin", "clkout")}
+    io.update({clock: Signal(name=clock) for clock in ("clk_audio", "clk_ref")})
     for part in ("in", "out", "oe"):
         io[f"host_miso_{part}"] = Signal(name=f"host_miso_{part}")
     pads = Record([("cs_n", 1), ("clk", 1), ("mosi", 1), ("miso", 1)])
@@ -76,16 +84,16 @@ def generate(out):
                  pads.cs_n.eq(deselect), pads.clk.eq(io["host_sck"]), pads.mosi.eq(io["host_mosi"]),
                  io["host_miso_oe"].eq(~deselect), io["host_miso_out"].eq(pads.miso)]
     top.comb += [io[name].eq(0) for name in FIXED] + [io[name].eq(1) for name in HIGH]
-    # Free-running R2 and M3 edge counters. M3 crosses into R2 as Gray code.
-    top.clock_domains.cd_rmii = ClockDomain("rmii", reset_less=True)
-    top.comb += top.cd_rmii.clk.eq(io["clk_rmii"])
-    audio_count, rmii_binary, rmii_gray, rmii_sync, rmii_count = (
-        Signal(32, name=n) for n in ("audio_count", "rmii_binary", "rmii_gray", "rmii_gray_sync", "rmii_count"))
+    # Free-running E3 and R2 edge counters. R2 crosses into E3 as Gray code.
+    top.clock_domains.cd_ref = ClockDomain("ref", reset_less=True)
+    top.comb += top.cd_ref.clk.eq(io["clk_ref"])
+    audio_count, ref_binary, ref_gray, ref_sync, ref_count = (
+        Signal(32, name=n) for n in ("audio_count", "ref_binary", "ref_gray", "ref_gray_sync", "ref_count"))
     top.sync += audio_count.eq(audio_count + 1)
-    top.sync.rmii += [rmii_binary.eq(rmii_binary + 1), rmii_gray.eq(rmii_binary ^ (rmii_binary >> 1))]
-    top.specials += MultiReg(rmii_gray, rmii_sync, "sys")
-    top.sync += rmii_count.eq(Cat(*[reduce(xor, rmii_sync[i:]) for i in range(32)]))
-    live = {0x1824: audio_count, 0x1828: rmii_count}
+    top.sync.ref += [ref_binary.eq(ref_binary + 1), ref_gray.eq(ref_binary ^ (ref_binary >> 1))]
+    top.specials += MultiReg(ref_gray, ref_sync, "sys")
+    top.sync += ref_count.eq(Cat(*[reduce(xor, ref_sync[i:]) for i in range(32)]))
+    live = {0x1824: audio_count, 0x1828: ref_count}
     bus = bridge.bus
     # One-clock slave response; no combinational path through the master's FSM.
     top.sync += [bus.ack.eq(0), bus.err.eq(0),
@@ -94,13 +102,13 @@ def generate(out):
                                      for addr, value in {**{a: v for a, (_, v) in registers.items()}, **live}.items()},
                                    "default": bus.err.eq(1)}))]
     (out / "wing_fpga.v").write_text(str(verilog.convert(top, ios=set(io.values()), name="wing_fpga")))
-    emit_efinity(out, PIN_SCHEMA, ["wing_fpga.v"])
+    emit_efinity(out, PIN_SCHEMA, ["wing_fpga.v"], FABRIC_PLLS)
     (out / "wing.sdc").write_bytes((HERE / "identity.sdc").read_bytes())
     (out / "board-pins.tsv").write_text("signal\tmode\tball\tresource\trun_policy\n" + "".join(
-        f"{n}\t{mode}\t{b}\t{r}\t{'constant low' if n in FIXED else 'constant high' if n in HIGH else 'SS1-only OE' if mode == 'inout' else 'input'}\n"
+        f"{n}\t{mode}\t{b}\t{r}\t{'constant low' if n in FIXED else 'constant high' if n in HIGH else 'SS1-only OE' if mode == 'inout' else 'R2 clock' if mode == 'clkout' else 'PLL reference' if mode == 'pllin' else 'input'}\n"
         for n, (mode, b, r) in PIN_SCHEMA.items()))
     manifest = dict(profile=PROFILE, source_base=BASE, source_sha256=digest, source_inputs=sources,
-                    build_id=build, fabric_clock_hz=CLOCK, rmii_clock_required=False,
+                    build_id=build, fabric_clock_hz=CLOCK, reference_clock_hz=REFERENCE,
                     transport=dict(device="/dev/spibone0", compatible="openmixer,wing-spibone",
                                    chip_select=1, mode=0, max_hz=2000000, address_unit="byte"),
                     configuration=dict(device="/dev/spidev1.0", no_cs=True, width=1, offset=0),

@@ -11,8 +11,13 @@ entity wing_common is
         G_RX_DSP, G_TX_DSP : std_logic_vector(2 * G_DSP_LANES - 1 downto 0)
     );
     port (
-        clk_audio, clk_rmii, host_sck, host_mosi, ctrl_cs_n, dsp_cs_n : in std_logic;
-        host_miso, host_miso_oe, dsp_bclk, dsp_clkin : out std_logic;
+        -- clk_audio: E3 (1024 fs) through the TL PLL. clk_rmii: 2 x R2 and
+        -- clk_ref: R2 (also the DSP CLKIN pads), both from the BL PLL and
+        -- phase-aligned. As in stock, the RMII REF pads carry inverted
+        -- clk_rmii, so RX is sampled on the REF falling edge and TX is
+        -- launched on its rising edge.
+        clk_audio, clk_rmii, clk_ref, host_sck, host_mosi, ctrl_cs_n, dsp_cs_n : in std_logic;
+        host_miso, host_miso_oe, dsp_bclk : out std_logic;
         dpi_miso : in std_logic_vector(3 downto 0);
         dpi_sel, dpi_sck, dpi_mosi, dsp_reset_n, dsp_fs : out std_logic_vector(3 downto 0);
         dsp_return : in std_logic_vector(G_DSP_LANES - 1 downto 0);
@@ -51,11 +56,12 @@ architecture rtl of wing_common is
     signal io_bits : std_logic_vector(2 downto 0);
     -- Free-running edge counters for scope-less clock checks (wing_*_count CSRs).
     -- No reset: the host differences two reads, modulo 2^32.
-    signal audio_count, rmii_count, rmii_binary, clkin_count, bclk_count : unsigned(31 downto 0) := (others => '0');
+    signal audio_count, rmii_count, rmii_binary, ref_count, ref_binary, bclk_count : unsigned(31 downto 0) := (others => '0');
     signal rmii_gray, rmii_gray_meta, rmii_gray_sync : std_logic_vector(31 downto 0) := (others => '0');
-    signal clkin, bclk, clkin_last, bclk_last : std_logic := '0';
+    signal ref_gray, ref_gray_meta, ref_gray_sync : std_logic_vector(31 downto 0) := (others => '0');
+    signal bclk, bclk_last : std_logic := '0';
     signal clock_counts : std_logic_vector(127 downto 0);
-    attribute async_reg of rmii_gray_meta, rmii_gray_sync : signal is true;
+    attribute async_reg of rmii_gray_meta, rmii_gray_sync, ref_gray_meta, ref_gray_sync : signal is true;
     constant RESET_MASK : std_logic_vector(3 downto 0) := "1111";
     function gray_to_binary(gray : std_logic_vector(31 downto 0)) return unsigned is
         variable result : unsigned(31 downto 0);
@@ -89,6 +95,14 @@ begin
         end if;
     end process;
 
+    process(clk_ref)
+    begin
+        if rising_edge(clk_ref) then
+            ref_binary <= ref_binary + 1;
+            ref_gray <= std_logic_vector(ref_binary xor shift_right(ref_binary, 1));
+        end if;
+    end process;
+
     process(clk_audio)
         variable permit : std_logic_vector(3 downto 0);
     begin
@@ -97,10 +111,11 @@ begin
             rmii_gray_meta <= rmii_gray;
             rmii_gray_sync <= rmii_gray_meta;
             rmii_count <= gray_to_binary(rmii_gray_sync);
-            -- CLKIN and BCLK are generated in this domain; count their rising edges.
-            clkin_last <= clkin;
+            ref_gray_meta <= ref_gray;
+            ref_gray_sync <= ref_gray_meta;
+            ref_count <= gray_to_binary(ref_gray_sync);
+            -- BCLK is generated in this domain; count its rising edges.
             bclk_last <= bclk;
-            if clkin = '1' and clkin_last = '0' then clkin_count <= clkin_count + 1; end if;
             if bclk = '1' and bclk_last = '0' then bclk_count <= bclk_count + 1; end if;
             started <= started(2 downto 0) & '1';
             audio_ready <= ready;
@@ -131,10 +146,8 @@ begin
     -- No reset or default path releases W9, L5 or the sync pads; only the
     -- host does, after it has confirmed the fabric identity.
     io_enable <= io_bits;
-    clkin <= not phase(1);
-    dsp_clkin <= clkin;
     dsp_bclk <= bclk;
-    clock_counts <= std_logic_vector(bclk_count & clkin_count & rmii_count & audio_count);
+    clock_counts <= std_logic_vector(bclk_count & rmii_count & ref_count & audio_count);
 
     lanes : for i in 0 to G_DSP_LANES - 1 generate
         from_dsp_valid(i) <= accepting(lane_owner(G_RX_DSP, i));

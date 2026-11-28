@@ -18,11 +18,34 @@ DEVICE = "T55F484"
 VERSION = "2026.1.132"
 AES50_REV = "bffe14e91636efe0c873adfc8244731d610f9e1c"
 HOST = {
-    "clk_audio": ("in", "R2", "GPIOL_15"), "clk_rmii": ("in", "M3", "GPIOL_67"),
     "host_sck": ("in", "W1", "GPIOL_01"), "host_mosi": ("in", "V2", "GPIOL_08"),
     "host_miso": ("inout", "V1", "GPIOL_09"), "ctrl_cs_n": ("in", "V6", "GPIOL_04"),
     "dsp_cs_n": ("in", "J2", "GPIOL_117"),
 }
+# Stock clocking (3.1.2 PLL PCR and recovered netlist). E3 (GPIOL_160, Si5351
+# CLK4/5 = 1024 fs) is the only reference of PLL_TL0 (CLKIN index 3, M 12,
+# N 1, O 2, divider 6: E3 again). R2 (GPIOL_15, Si5351 CLK0 = its 25 MHz
+# crystal) is the only reference of PLL_BL0 (CLKIN index 2, M 64, N 1, O 8;
+# divider 4: 2 x R2 = 50 MHz RMII, divider 8: R2 for the DSP CLKINs). Both
+# use internal feedback; neither pad can drive a global clock directly.
+# Efinity: VCO = FIN * M / N (500-1600 MHz), FOUT = VCO / (O * divider).
+# M3 has no consumer in stock and is not used.
+PLLS = {
+    "pll_audio": dict(pll_def="PLL_TL0", ref=("pll_ref_e3", "E3", "GPIOL_160"), ref_id=3, ref_mhz=49.152,
+                      m=12, n=1, o=2, outputs={"clk_audio": (0, 6)}),
+    "pll_ref": dict(pll_def="PLL_BL0", ref=("pll_ref_r2", "R2", "GPIOL_15"), ref_id=2, ref_mhz=25.0,
+                    m=64, n=1, o=8, outputs={"clk_rmii": (0, 4), "clk_ref": (1, 8)}),
+}
+# Clock-output pads (Efinity clkout mode): stock drives the three RMII REF
+# pads with inverted 2 x R2 (~gclk_1) and the DSP CLKINs with R2 (gclk_0),
+# all DS 3 with slew-rate control.
+RMII_REFS = {"phy_b_ref": ("AB15", "GPIOB_RXP14"), "rmii_ref_ab11": ("AB11", "GPIOB_RXP00"),
+             "rmii_ref_w14": ("W14", "GPIOB_RXN19")}
+
+
+def clock_pad(name):
+    """PLL output clock and inversion of a clkout pad."""
+    return ("clk_rmii", True) if name in RMII_REFS else ("clk_ref", False)
 PORT_B = {
     "phy_b_dv": ("in", "R10", "GPIOB_RXN01", "dv(0)"),
     "phy_b_rxd0": ("in", "V9", "GPIOB_TXP19", "rxd(0)"),
@@ -30,7 +53,6 @@ PORT_B = {
     "phy_b_txen": ("out", "U6", "GPIOL_12", "txen(0)"),
     "phy_b_txd0": ("out", "Y14", "GPIOB_RXP16", "txd(0)"),
     "phy_b_txd1": ("out", "AB13", "GPIOB_RXP10", "txd(1)"),
-    "phy_b_ref": ("out", "AB15", "GPIOB_RXP14", "clk_rmii"),
     # Stock (3.1.2 PCR + netlist): W9 and the sync D/DE pads are plain outputs
     # with a static output enable, low from configuration until the host sets
     # its control bit. Ours are low until the matching wing_io_enable bit.
@@ -58,8 +80,13 @@ def emit_top(out, profile, count):
         assert ball not in {"AB9", "A6", "D10"}
         assert ball not in {"T6", "R7"} or mode == "in"
         pins[name] = (mode, ball, resource)
+        if mode in ("clkout", "pllin"):
+            return  # Periphery only: no fabric port.
         left, right = (signal, name) if mode == "in" else (name, signal)
         assignments.append(f"    {left} <= {right};")
+
+    for ref_name, ball, resource in (pll["ref"] for pll in PLLS.values()):
+        pin(ref_name, "pllin", (ball, resource), None)
 
     used = {"tx": [], "rx": []}
     owners = {"tx": [], "rx": []}
@@ -69,7 +96,7 @@ def emit_top(out, profile, count):
         assert n == i + 1
         for signal, loc in dsp["spi"].items():
             pin(f"dsp{n}_dpi_{signal}", "in" if signal == "miso" else "out", loc, f"dpi_{signal}({i})")
-        pin(f"dsp{n}_clkin", "out", dsp["clkin"], "clkin")
+        pin(f"dsp{n}_clkin", "clkout", dsp["clkin"], None)
         if dsp["reset_n"]:
             pin(f"dsp{n}_reset_n", "out", dsp["reset_n"], f"reset_n({i})")
         for direction in ("tx", "rx"):
@@ -83,9 +110,11 @@ def emit_top(out, profile, count):
                 used[direction].append(((dsp["first_id"] + width * lane) * 64 + slots) if slots else 0)
                 owners[direction].append(i)
 
+    for name, location in RMII_REFS.items():
+        pin(name, "clkout", location, None)
     for name, (mode, ball, resource, signal) in PORT_B.items():
         # Profile 0 retains the exact same physical clock and stimulus pads.
-        if not count and mode == "out" and name != "phy_b_ref":
+        if not count and mode == "out":
             signal = "'0'"
         if not count and mode == "in":
             signal = name + "_unused"
@@ -114,8 +143,11 @@ def emit_top(out, profile, count):
             stimulus <= stimulus(14 downto 0) & (stimulus(15) xor stimulus(13) xor phy_b_dv xor phy_b_rxd0);
             observed <= """ + " xor ".join(taps) + ";\n        end if;\n    end process;")
 
-    ports = []
+    # PLL output clocks enter the fabric as input ports named after the clock.
+    ports = [f"{clock} : in std_logic" for pll in PLLS.values() for clock in pll["outputs"]]
     for name, (mode, _, _) in pins.items():
+        if mode in ("clkout", "pllin"):
+            continue
         ports.extend(("host_miso_out : out std_logic", "host_miso_oe : out std_logic", "host_miso_in : in std_logic")
                      if mode == "inout" else (f"{name} : {mode} std_logic",))
     (out / "wing_fpga.vhd").write_text(f"""library ieee;
@@ -124,7 +156,7 @@ entity wing_fpga is
     port ({'; '.join(ports)});
 end entity;
 architecture rtl of wing_fpga is
-    signal bclk, clkin : std_logic;
+    signal bclk : std_logic;
     signal dpi_miso, dpi_sel, dpi_sck, dpi_mosi, reset_n, fs : std_logic_vector(3 downto 0);
     signal from_dsp, to_dsp : std_logic_vector({lanes - 1} downto 0);
     signal dv, txen, phy_reset, sync_a_tx, sync_a_de, sync_b_tx, sync_b_de : std_logic_vector({count - 1} downto 0);
@@ -138,8 +170,8 @@ architecture rtl of wing_fpga is
 begin
     console : entity work.wing_common
         generic map ({count}, {lanes}, {packs[0]}, {packs[2]}, {packs[1]}, {packs[3]})
-        port map (clk_audio, clk_rmii, host_sck, host_mosi, ctrl_cs_n, dsp_cs_n,
-                  host_miso_out, host_miso_oe, bclk, clkin, dpi_miso, dpi_sel, dpi_sck, dpi_mosi,
+        port map (clk_audio, clk_rmii, clk_ref, host_sck, host_mosi, ctrl_cs_n, dsp_cs_n,
+                  host_miso_out, host_miso_oe, bclk, dpi_miso, dpi_sel, dpi_sck, dpi_mosi,
                   reset_n, fs, from_dsp, to_dsp, dv, sync_a_rx, sync_b_rx, rxd,
                   txen, phy_reset, sync_a_tx, sync_a_de, sync_b_tx, sync_b_de, txd, io_enable, observed);
 {chr(10).join(assignments)}
@@ -159,7 +191,7 @@ def write_xml(out, name, tree):
     ET.ElementTree(tree).write(out / name, encoding="UTF-8", xml_declaration=True)
 
 
-def emit_efinity(out, pins, sources):
+def emit_efinity(out, pins, sources, plls=PLLS):
     peri = xml("efxpt", "http://www.efinixinc.com/peri_design_db", "design_db",
                name=NAME, device_def=DEVICE, version=VERSION, db_version="20261009")
     banks = ET.SubElement(ET.SubElement(peri, "efxpt:device_info"), "efxpt:iobank_info")
@@ -168,9 +200,20 @@ def emit_efinity(out, pins, sources):
     gpio = ET.SubElement(peri, "efxpt:gpio_info", device_def=DEVICE)
     for name, (mode, _, resource) in pins.items():
         io = ET.SubElement(gpio, "efxpt:gpio", name=name, gpio_def=resource,
-                           mode={"in": "input", "out": "output", "inout": "inout"}[mode],
+                           mode={"in": "input", "pllin": "input", "out": "output", "inout": "inout",
+                                 "clkout": "clkout"}[mode],
                            is_lvds_gpio=str("_RX" in resource or "_TX" in resource).lower(),
                            io_standard="3.3 V LVTTL / LVCMOS")
+        if mode == "pllin":
+            ET.SubElement(io, "efxpt:input_config", name=name, conn_type="pll_clkin", pull_option="none",
+                          is_register="false", ddio_type="none")
+            continue
+        if mode == "clkout":
+            clock, inverted = clock_pad(name)
+            ET.SubElement(io, "efxpt:output_config", name="", register_option="none", clock_name=clock,
+                          is_clock_inverted=str(inverted).lower(), is_slew_rate="true", tied_option="none",
+                          ddio_type="none", drive_strength="3")
+            continue
         if mode != "out":
             ET.SubElement(io, "efxpt:input_config", name=name + "_in" if mode == "inout" else name,
                           conn_type="normal", pull_option="weak pullup" if name in ("ctrl_cs_n", "dsp_cs_n") else "none",
@@ -181,7 +224,21 @@ def emit_efinity(out, pins, sources):
         if mode == "inout":
             ET.SubElement(io, "efxpt:output_enable_config", name=name + "_oe", is_register="false")
     ET.SubElement(gpio, "efxpt:global_unused_config", state="input with weak pullup")
-    for kind in ("pll", "lvds", "jtag", "ddr"):
+    pll_info = ET.SubElement(peri, "efxpt:pll_info")
+    for name, pll in plls.items():
+        # No reset or lock port: stock ties BL0 RSTN high; its TL0 reset (creg0
+        # bit 18) only serves its own Si5351 retune, which this flow never does.
+        element = ET.SubElement(pll_info, "efxpt:pll", name=name, pll_def=pll["pll_def"], ref_clock_name="",
+                                ref_clock_freq=f"{pll['ref_mhz']:.4f}", multiplier=str(pll["m"]),
+                                pre_divider=str(pll["n"]), post_divider=str(pll["o"]), reset_name="",
+                                locked_name="", is_ipfrz="false", is_bypass_lock="true")
+        for clock, (number, divider) in pll["outputs"].items():
+            ET.SubElement(element, "efxpt:output_clock", name=clock, number=str(number), out_divider=str(divider),
+                          adv_out_phase_shift="0", conn_type="gclk")
+        ET.SubElement(element, "efxpt:adv_prop", ref_clock_mode="external", ref_clock1_name="",
+                      ext_ref_clock_id=str(pll["ref_id"]), clksel_name="", feedback_clock_name="",
+                      feedback_mode="internal")
+    for kind in ("lvds", "jtag", "ddr"):
         ET.SubElement(peri, f"efxpt:{kind}_info")
     write_xml(out, NAME + ".peri.xml", peri)
     project = xml("efx", "http://www.efinixinc.com/enf_proj", "project", name=NAME, sw_version=VERSION)

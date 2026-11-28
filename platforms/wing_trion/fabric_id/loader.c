@@ -228,7 +228,7 @@ int main(int argc, char **argv) {
     require(argc == 2 && !strcmp(argv[1], ACK) && geteuid() == 0, "manual-approval");
     umask(077);
     lock_attempt();
-    printf("WING_FABRIC_ID_V1 event=start expected_build=0x%08x ss=1 mode=0 spi_hz=%u r2_hz=49152000\n",
+    printf("WING_FABRIC_ID_V1 event=start expected_build=0x%08x ss=1 mode=0 spi_hz=%u e3_hz=49152000 r2_hz=25000000\n",
            FABRIC_BUILD_ID, SPI_HZ);
     free(read_bound(&inputs[0]));
     uint8_t *image = read_bound(&inputs[1]);

@@ -18,12 +18,13 @@ BOARD_PROFILE = ROOT / "consoles/wing/profile-tdm16.json"
 WING_REGISTERS = (
     "wing_magic", "wing_abi_version", "wing_build_id", "wing_capabilities", "wing_status",
     "wing_dsp_reset_release", "wing_dsp_audio_enable", "wing_dsp_audio_valid", "wing_io_enable",
-    "wing_clk_audio_count", "wing_clk_rmii_count", "wing_dsp_clkin_count", "wing_dsp_bclk_count",
+    "wing_clk_audio_count", "wing_clk_ref_count", "wing_clk_rmii_count", "wing_dsp_bclk_count",
 )
-# Rising edges per second at the nominal clock design. CLKIN/BCLK count the
-# fabric-derived DSP clocks, which only run while the frame is out of reset.
-COUNTER_HZ = {"wing_clk_audio_count": 49152000, "wing_clk_rmii_count": 50000000,
-              "wing_dsp_clkin_count": 12288000, "wing_dsp_bclk_count": 24576000}
+# Rising edges per second at the nominal clock design: E3 through the TL PLL,
+# R2 (= DSP CLKIN) and 2 x R2 (= RMII REF) through the BL PLL, and BCLK, which
+# only runs while the frame is out of reset.
+COUNTER_HZ = {"wing_clk_audio_count": 49152000, "wing_clk_ref_count": 25000000,
+              "wing_clk_rmii_count": 50000000, "wing_dsp_bclk_count": 24576000}
 WRITE_MASKS = {"wing_dsp_reset_release": 0b1111, "wing_dsp_audio_enable": 15, "wing_dsp_audio_valid": 15,
                "wing_io_enable": 0b111}
 
@@ -85,7 +86,8 @@ def export_wing(output, digest, aes50_ports=1):
         feature_flags=capabilities(aes50_ports), num_inputs=768, num_outputs=768,
         num_aes50_ports=aes50_ports, aes50_ports=[dict(port="B", rx=48, tx=48)] if aes50_ports else [],
         benchmark_only=aes50_ports != 1, audio_data_width=32,
-        board_qualification="required-before-dsp-fs", fabric_clock_hz=49152000, rmii_clock_hz=50000000,
+        board_qualification="required-before-dsp-fs", fabric_clock_hz=49152000, reference_clock_hz=25000000,
+        rmii_clock_hz=50000000,
         registers=registers, routing=dict(base=int(rows["routing"][2], 0), count=768, stride=4, selector_width=10, off=0),
         transport=dict(device="/dev/spibone0", compatible="openmixer,wing-spibone", chip_select=1, mode=0,
                        max_hz=2000000, protocol="litex-spibone-burst", address_unit="byte"),
@@ -94,7 +96,7 @@ def export_wing(output, digest, aes50_ports=1):
     )
     profile_path = BOARD_PROFILE
     profile = json.loads(profile_path.read_text())
-    assert (profile["clkin_hz"], profile["bclk_hz"]) == (COUNTER_HZ["wing_dsp_clkin_count"],
+    assert (profile["clkin_hz"], profile["bclk_hz"]) == (COUNTER_HZ["wing_clk_ref_count"],
                                                          COUNTER_HZ["wing_dsp_bclk_count"])
     manifest["audio"] = {k: v for k, v in profile.items() if k != "dsp"}
     manifest["dsp_board_profile_sha256"] = sha256(profile_path)

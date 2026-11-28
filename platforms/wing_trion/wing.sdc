@@ -1,5 +1,9 @@
+# PLL output clocks enter the core as ports (Interface Designer convention):
+# PLL_TL0 CLKOUT0 = E3 (1024 fs), PLL_BL0 CLKOUT0 = 2 x R2 and CLKOUT1 = R2.
+# The two BL0 outputs share one VCO and are phase-aligned.
 create_clock -name audio -period 20.345052 [get_ports clk_audio]
 create_clock -name rmii -period 20.000 [get_ports clk_rmii]
+create_clock -name ref -period 40.000 [get_ports clk_ref]
 # SPORT sockets use two phase-aligned copies of the same divided fabric clock.
 # Provisional external budget (ns): rising-edge SHARC launch and board flight
 # plus return input skew, and DSP receive setup/hold. Signoff needs measured
@@ -16,7 +20,10 @@ set_max_delay 20.345 -from [get_clocks sport_ext] -to [get_clocks audio]
 # Asynchronous buffered SPI and forwarded DSP debug port.
 set_false_path -from [get_ports {host_sck host_mosi dsp_cs_n ctrl_cs_n dsp*_dpi_miso}]
 set_false_path -to [get_ports {host_miso_out host_miso_oe dsp*_dpi_sck dsp*_dpi_sel dsp*_dpi_mosi}]
-# Clock counters: the registered Gray-coded M3 count crosses into R2 through
-# two flops. Bound the bus skew to one RMII period; no hold relationship.
+# Clock counters: the registered Gray-coded RMII and R2 counts cross into the
+# E3 domain through two flops. Bound the bus skew to one source period; no
+# hold relationship.
 set_max_delay 20.0 -from [get_clocks rmii] -to [get_pins {console/rmii_gray_meta[*]~FF|D}]
 set_false_path -hold -from [get_clocks rmii] -to [get_pins {console/rmii_gray_meta[*]~FF|D}]
+set_max_delay 40.0 -from [get_clocks ref] -to [get_pins {console/ref_gray_meta[*]~FF|D}]
+set_false_path -hold -from [get_clocks ref] -to [get_pins {console/ref_gray_meta[*]~FF|D}]

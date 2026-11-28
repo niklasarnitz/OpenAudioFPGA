@@ -133,8 +133,34 @@ production-shaped CSR capability mask. That mask does not qualify the board.
 See the [B-only CDC and timing audit](platforms/wing_trion/tests/cdc.md) for
 offline verification and the remaining WING V1 measurement gates.
 
-Manual clock targets: Si5351 CLK0/R2 **49.152 MHz**, CLK5/M3 **50.000 MHz**;
-FPGA-generated DSP CLKIN 12.288 MHz, SPORT BCLK 24.576 MHz and FS 48 kHz.
+Clocks follow the stock 3.1.2 image (decoded PLL PCR and recovered netlist):
+
+- E3 (GPIOL_160), Si5351 CLK4/5 at **49.152 MHz** (1024·fs), is the only
+  reference of PLL_TL0 (CLKIN 3, M 12, N 1, O 2, CLKOUT0 divider 6), whose
+  output is `clk_audio`. Neither E3 nor R2 can drive a global clock directly
+  (their IN[0] goes to PLL_CLKIN only).
+- R2 (GPIOL_15), Si5351 CLK0 = its **25 MHz** crystal, is the only reference
+  of PLL_BL0 (CLKIN 2, M 64, N 1, O 8; VCO 1600 MHz): CLKOUT0 divider 4 is
+  `clk_rmii` (50 MHz), CLKOUT1 divider 8 is `clk_ref` (25 MHz). The VCO limits
+  bound R2 to at most 25 MHz and E3 to at least 41.7 MHz.
+- The RMII REF pads AB15 (Port B), AB11 and W14 are Efinity `clkout` pads of
+  inverted `clk_rmii`, DS 3 with slew-rate control, as stock drives all three.
+  RMII RX is sampled on the `clk_rmii` rising edge (REF falling) and TX is
+  launched on its falling edge (REF rising), stock's edge relation.
+- The DSP CLKIN pads H11, C6, A3 and V15 are `clkout` pads of `clk_ref`
+  (25 MHz, DS 3, slew), as in stock, instead of a fabric-divided 12.288 MHz.
+  The stock DSP code programs PLLM 16 (400 MHz CCLK) for that CLKIN. Our DSP
+  firmware (OpenAudioDSP combined, `targets/wing`) must set its PLL to ×16
+  for 25 MHz CLKIN; WDSP Identify reports CCLK, which must be at least
+  393.216 MHz.
+- M3 has no consumer in stock and is unused. SPORT BCLK is 24.576 MHz and FS
+  48 kHz, divided from `clk_audio`.
+- Neither PLL has a reset or lock port: stock ties BL0's reset high and only
+  resets TL0 while its host retunes the Si5351, which this flow never does.
+
+Interface Designer 2026.1 (`efx_run_pt_gen_constraints.py`) accepts the
+generated periphery, reports VCO 589.824 MHz / 1600 MHz and the four output
+frequencies, and names the AB15 clkout reference pin used in `aes50.sdc`.
 The byte-exact `consoles/wing/profile-tdm16.json` defines stock pin directions,
 separate in-phase TX/RX BCLK/FS, and slots 64/50/32/16. `profile.json` is the
 **retired offline-only** TDM32 profile: 49.152 MHz SPORT violates the SHARC
@@ -163,10 +189,11 @@ transfer. The fabric-ID image drives all four high. AB9 is not a DSP reset.
 
 For clock checks without a scope, both images count rising edges in
 free-running 32-bit CSRs (capability bit 5): `wing_clk_audio_count` `0x1824`
-(R2, nominal 49.152 MHz) and `wing_clk_rmii_count` `0x1828` (M3, 50 MHz, Gray
-coded into the R2 domain). The product image adds the fabric-derived
-`wing_dsp_clkin_count` `0x182c` (12.288 MHz) and `wing_dsp_bclk_count` `0x1830`
-(24.576 MHz); these two stand still while the frame is held in reset. Read a
+(E3 through PLL_TL0, nominal 49.152 MHz) and `wing_clk_ref_count` `0x1828`
+(R2 through PLL_BL0, 25 MHz, also the DSP CLKIN; Gray coded into the E3
+domain). The product image adds `wing_clk_rmii_count` `0x182c` (2 × R2,
+50 MHz, the RMII REF) and `wing_dsp_bclk_count` `0x1830` (24.576 MHz), which
+stands still while the frame is held in reset. Read a
 counter twice about a second apart and divide the modulo-2^32 difference by
 the host's elapsed `CLOCK_MONOTONIC_RAW` time. Product capabilities are `0x3f`,
 fabric-ID capabilities `0x20`; ABI 2 is unchanged.

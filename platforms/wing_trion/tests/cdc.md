@@ -11,7 +11,7 @@
 | RMII → BCLK RX | The deframer publishes only a complete CRC-good block. RMII holds `base`/`page` until the next good block. BCLK captures into the pending context on the two-stage synchronized toggle. Page is optimized away with WING aux disabled. Both directions use inferred dual-clock sample RAM, not per-bit synchronizers; the held descriptors identify completed data. |
 | RMII → audio status, RMII → BCLK link enable | These slow one-bit levels each have a two-stage receiver. Link health is latched at the audio frame boundary. Async external sync observations feed first-stage RMII watchdog samplers. |
 | AES50 sync TX pins | As upstream, `mdix` and `core_rst` drive both TX enables and gate both TX clocks combinationally. MDI selects A TX / B RX; MDI-X selects B TX / A RX. Pair selection and pin reset take effect without an audio edge, even mid-pulse. The source is generated sync in master mode or the selected RX pin in slave mode. WING B uses master mode. |
-| RMII pads | RXD/CRS_DV are captured together on a rising edge; TXD/TX_EN are registered together on a falling edge. No false path on these pads. SDC refers to forwarded REF at AB15 and assumes RX arrives 1…10 ns after REF; TX requires 4 ns setup and 2 ns hold at that pad reference. These are provisional budgets, not PHY specifications or board measurements. |
+| RMII pads | RXD/CRS_DV are captured together on a rising `clk_rmii` edge; TXD/TX_EN are registered together on a falling edge. AB15 carries inverted `clk_rmii` as in stock, so RX is sampled on the REF falling edge and TX launched on the REF rising edge. No false path on these pads. SDC refers to the AB15 clkout reference pin and the REF rising edge (`-clock_fall`) and assumes RX arrives 1…6 ns after REF rising (half-period window); TX requires 4 ns setup and 2 ns hold at that pad reference. These are provisional budgets, not PHY specifications or board measurements. |
 | SPORT and SPI | SPORT drives on the rising CKRE=0 edge and samples on the opposite edge. TX frame enable is folded into slot load, not a combinational pad gate. Half-bit STA and the prior provisional board budget remain. Control SPIBone and DSP DPI keep their existing oversampled or forwarded SPI paths; the WING control bus, routing scan, commands and status CSRs share the audio clock. No AES constraint cuts those clocks. |
 
 The bundle receiver cannot sample a new descriptor until two destination
@@ -139,8 +139,9 @@ so these delays are not board signoff.
    `wing_io_enable` (0x1820) to read 0: W9, L5 and the four sync D/DE pads
    are then driven low, the stock image's level before its host sets the
    matching control bits.
-2. **Clocks and pads:** Measure Si5351 CLK0/R2 49.152 MHz, CLK5/M3 50 MHz and
-   AB15 REF frequency, duty, jitter and pad skew. Confirm actual PHY,
+2. **Clocks and pads:** Measure Si5351 CLK4/5 → E3 49.152 MHz, CLK0 → R2
+   25 MHz and the AB15 REF (inverted 2 × R2) frequency, duty, jitter and pad
+   skew. Confirm actual PHY,
    straps/master mode and pad budgets for CRS_DV, RXD[1:0], TX_EN and
    TXD[1:0], and W9/reset effects on both A and B. Confirm T6/R7 are
    observed only and resolve sync transceiver pin roles and direction at B

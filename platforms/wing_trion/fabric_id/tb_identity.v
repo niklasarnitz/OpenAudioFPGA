@@ -1,22 +1,22 @@
 `timescale 1ns/1ps
 module tb_identity;
-    reg clk=0, rmii=0, sck=0, mosi=0, ss1=1, ss0=1;
+    reg clk=0, r2=0, sck=0, mosi=0, ss1=1, ss0=1;
     reg compare=1;
-    reg [31:0] got, audio0, rmii0;
-    real t_audio, t_rmii, rate;
+    reg [31:0] got, audio0, ref0;
+    real t_audio, t_ref, rate;
     wire miso, oe;
     wire [6:0] held;
     wire [3:0] released;
     reg [31:0] build_id;
     reg [7:0] rx [0:28];
-    wing_fpga dut (.clk_audio(clk), .clk_rmii(rmii), .host_sck(sck), .host_mosi(mosi), .host_miso_in(1'b0),
+    wing_fpga dut (.clk_audio(clk), .clk_ref(r2), .host_sck(sck), .host_mosi(mosi), .host_miso_in(1'b0),
         .ctrl_cs_n(ss1), .dsp_cs_n(ss0), .host_miso_out(miso), .host_miso_oe(oe),
         .phy_b_txen(held[0]), .phy_ab_reset_n(held[1]), .phy_l5_reset_n(held[2]), .sync_b_a_d(held[3]),
         .sync_b_a_de(held[4]), .sync_b_b_d(held[5]), .sync_b_b_de(held[6]),
         .dsp1_reset_n(released[0]), .dsp2_reset_n(released[1]), .dsp3_reset_n(released[2]), .dsp4_reset_n(released[3]),
         .sync_b_a_observe(1'b0), .sync_b_b_observe(1'b0));
     always #10.172 clk=~clk;
-    always #10 rmii=~rmii;
+    always #20 r2=~r2;
     always @(negedge clk) if (held !== 7'b0) $fatal(1, "isolation outputs not all low");
     always @(negedge clk) if (released !== 4'b1111) $fatal(1, "DSP resets not all released (stock idle)");
 
@@ -90,22 +90,22 @@ module tb_identity;
         transaction(1, 32'h1814, 0, 0);
         transaction(1, 32'h1820, 0, 0);
         transaction(1, 32'h182c, 0, 0);
-        // Counters: 49.152 / 50 edges per microsecond between equally framed reads.
+        // Counters: 49.152 (E3) / 25 (R2) edges per microsecond between equally framed reads.
         compare=0;
         transaction(1, 32'h1824, 1, 0); audio0=got; t_audio=$realtime;
-        transaction(1, 32'h1828, 1, 0); rmii0=got; t_rmii=$realtime;
+        transaction(1, 32'h1828, 1, 0); ref0=got; t_ref=$realtime;
         #100000;
         transaction(1, 32'h1824, 1, 0);
         rate = (got - audio0) / ($realtime - t_audio) * 1e3;
-        if (rate < 49.1 || rate > 49.2) $fatal(1, "R2 counter %f MHz", rate);
+        if (rate < 49.1 || rate > 49.2) $fatal(1, "E3 counter %f MHz", rate);
         transaction(1, 32'h1828, 1, 0);
-        rate = (got - rmii0) / ($realtime - t_rmii) * 1e3;
-        if (rate < 49.95 || rate > 50.05) $fatal(1, "M3 counter %f MHz", rate);
+        rate = (got - ref0) / ($realtime - t_ref) * 1e3;
+        if (rate < 24.97 || rate > 25.03) $fatal(1, "R2 counter %f MHz", rate);
         compare=1;
         transaction(1, 32'h1801, 0, 0);
         transaction(1, 32'h80001808, 0, 0);
         transaction(1, 32'h1808, 1, build_id);
-        $display("PASS: SS1 five registers and R2/M3 counters; MISO OE; held outputs, released DSP resets; absent, alias, unaligned, write and burst rejection");
+        $display("PASS: SS1 five registers and E3/R2 counters; MISO OE; held outputs, released DSP resets; absent, alias, unaligned, write and burst rejection");
         $finish;
     end
 endmodule

@@ -88,13 +88,17 @@ def verify_pads(stage):
     check({ball for ball, spec in pins.items() if spec["mode"] == "out"} == fixed, "exact isolation pads")
     check({ball for ball, spec in pins.items() if spec["run_policy"] == "constant high"} == {"U12", "B14", "A9", "A2"},
           "DSP resets released as in stock")
+    check({ball for ball, spec in pins.items() if spec["mode"] == "clkout"} == {"H11", "C6", "A3", "V15"},
+          "R2 on the DSP CLKIN pads only, as in stock")
+    check({ball for ball, spec in pins.items() if spec["mode"] == "pllin"} == {"E3", "R2"}, "PLL reference pads")
     check({ball for ball, spec in pins.items() if spec["mode"] == "inout"} == {"V1"}, "exact MISO pad")
     for r in rows:
         ball, name = r["Pin Number"], r["Signal Name"]
         if ball in pins:
             spec = pins[ball]
             check(name.split(".")[0] == spec["signal"] and
-                  r["Direction"] == {"in": "Input", "out": "Output", "inout": "Bidirectional"}[spec["mode"]] and
+                  r["Direction"] == {"in": "Input", "pllin": "Input", "out": "Output", "clkout": "Output",
+                                     "inout": "Bidirectional"}[spec["mode"]] and
                   r["I/O Bank Voltage"] == "3.3 V", f"pad {ball}")
         elif "User IO" in r["Function"]:
             check(not name and r["Direction"] in ("", "Input"), f"unused pad does not drive {ball}")
@@ -106,7 +110,7 @@ def verify_pads(stage):
               f"pure input, no pull or OE: {name}")
     check(peri.find(".//p:global_unused_config", p).get("state") == "input with weak pullup",
           "documented weak bias on unassigned pads")
-    print("PASS: all 484 pins inventoried, only isolation constants and SS1 MISO drive user I/O")
+    print("PASS: all 484 pins inventoried, only isolation constants, DSP CLKIN and SS1 MISO drive user I/O")
 
 
 def verify(fit, stage, diag):

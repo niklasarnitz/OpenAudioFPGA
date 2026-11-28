@@ -1,12 +1,21 @@
 create_generated_clock -name aes_bclk -source [get_ports clk_audio] -divide_by 4 [get_pins {CLKBUF__2|O}]
 
-# Provisional FPGA-pad budget relative to the forwarded clock at AB15.
-# RX includes PHY clock-to-out plus PCB round trip; TX includes PHY setup/hold
-# and differential PCB flight. Not a measurement or a claim about the PHY.
-set_input_delay -clock rmii -reference_pin [get_ports phy_b_ref] -max 10.0 [get_ports {phy_b_dv phy_b_rxd0 phy_b_rxd1}]
-set_input_delay -clock rmii -reference_pin [get_ports phy_b_ref] -min 1.0 [get_ports {phy_b_dv phy_b_rxd0 phy_b_rxd1}]
-set_output_delay -clock rmii -reference_pin [get_ports phy_b_ref] -max 4.0 [get_ports {phy_b_txen phy_b_txd0 phy_b_txd1}]
-set_output_delay -clock rmii -reference_pin [get_ports phy_b_ref] -min -2.0 [get_ports {phy_b_txen phy_b_txd0 phy_b_txd1}]
+# Provisional FPGA-pad budget relative to the forwarded REF at AB15, which
+# carries inverted clk_rmii as in stock: the REF rising edge, on which the PHY
+# launches RX and samples TX, is the falling edge of clk_rmii (-clock_fall,
+# the edge at the clock source). RX is sampled on the next clk_rmii rising
+# edge (REF falling, half a period later), TX is launched on clk_rmii falling
+# (REF rising) and sampled one REF period later. RX includes PHY clock-to-out
+# plus PCB round trip; TX includes PHY setup/hold and PCB flight. Not a
+# measurement or a claim about the PHY: the half-period RX window needs PHY
+# clock-to-out plus flight below about 6 ns, which stock's edge choice implies.
+# -reference_pin is the clkout reference pin that Interface Designer 2026.1
+# reports for AB15 (GPIOB_RXP14) in wing-fpga.pt_timing.rpt; it adds the REF
+# pad latency. Regenerate the name if the clock or resource changes.
+set_input_delay -clock rmii -clock_fall -reference_pin {~clk_rmii~CLKOUT~257~1} -max 6.0 [get_ports {phy_b_dv phy_b_rxd0 phy_b_rxd1}]
+set_input_delay -clock rmii -clock_fall -reference_pin {~clk_rmii~CLKOUT~257~1} -min 1.0 [get_ports {phy_b_dv phy_b_rxd0 phy_b_rxd1}]
+set_output_delay -clock rmii -clock_fall -reference_pin {~clk_rmii~CLKOUT~257~1} -max 4.0 [get_ports {phy_b_txen phy_b_txd0 phy_b_txd1}]
+set_output_delay -clock rmii -clock_fall -reference_pin {~clk_rmii~CLKOUT~257~1} -min -2.0 [get_ports {phy_b_txen phy_b_txd0 phy_b_txd1}]
 
 # Only the first stage of each single-bit synchronizer lacks an edge relation.
 # Keep ordinary STA on the receiving synchronizer chain and its consumers.

@@ -100,8 +100,8 @@ _io = [
         Subsignal("audio_valid", Pins(4)),
         Subsignal("io_enable", Pins(3)),
         Subsignal("clk_audio_count", Pins(32)),
+        Subsignal("clk_ref_count", Pins(32)),
         Subsignal("clk_rmii_count", Pins(32)),
-        Subsignal("dsp_clkin_count", Pins(32)),
         Subsignal("dsp_bclk_count", Pins(32)),
     ),
 ] + [_wb_pads(f"{name}_wb") for name, _, _ in WB_SLAVES]
@@ -216,7 +216,7 @@ class WingCSRs(LiteXModule):
         # driven low until the host has checked identity and sets their bit.
         self.io_enable = CSRStorage(3, name="io_enable")
         # Free-running edge counters from wing_common, already in this domain.
-        counters = ("clk_audio_count", "clk_rmii_count", "dsp_clkin_count", "dsp_bclk_count")
+        counters = ("clk_audio_count", "clk_ref_count", "clk_rmii_count", "dsp_bclk_count")
         for counter in counters:
             setattr(self, counter, CSRStatus(32, name=counter))
         self.comb += [getattr(self, c).status.eq(getattr(pads, c)) for c in counters]

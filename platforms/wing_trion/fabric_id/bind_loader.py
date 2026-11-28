@@ -11,7 +11,7 @@ def generate(bundle):
     raw = inputs["wing-fpga.hex.bin"]
     if (m["profile"] != "wing-compact-t55-fabric-id-v1" or
         m["source_base"] != "925cc382a2c65affa7866dc313d598a187b6d0d7" or
-        m["fabric_clock_hz"] != 49_152_000 or m["rmii_clock_required"] is not False or
+        m["fabric_clock_hz"] != 49_152_000 or m["reference_clock_hz"] != 25_000_000 or
         m["configuration"] != dict(device="/dev/spidev1.0", no_cs=True, width=1, offset=0) or
         m["transport"] != dict(device="/dev/spibone0", compatible="openmixer,wing-spibone",
                                chip_select=1, mode=0, max_hz=2000000, address_unit="byte") or
@@ -26,7 +26,7 @@ def generate(bundle):
         raise ValueError("invalid source identity")
     regs = [(0x1800, "magic", 0x57494e47), (0x1804, "abi", 0x00020000), (0x1808, "build", build),
             (0x180c, "caps", 0x20), (0x1810, "status", 1)]
-    counters = [(0x1824, "clk_audio_count", 49_152_000), (0x1828, "clk_rmii_count", 50_000_000)]
+    counters = [(0x1824, "clk_audio_count", 49_152_000), (0x1828, "clk_ref_count", 25_000_000)]
     if (m["registers"] != [dict(address=a, name=n, value=v, access="RO") for a, n, v in regs] or
         m["counters"] != [dict(address=a, name=n, nominal_hz=hz, access="RO") for a, n, hz in counters]):
         raise ValueError("unexpected register contract")
@@ -34,10 +34,9 @@ def generate(bundle):
     lines += [f'    {{"{name}", {len(data)}, "{hashlib.sha256(data).hexdigest()}"}},' for name, data in inputs.items()]
     lines += ["};", "static const struct { uint32_t addr, value; const char *name; } identity[] = {"]
     lines += [f'    {{0x{a:04x}u, 0x{v:08x}u, "{n}"}},' for a, n, v in regs]
-    # R2 gates the result; M3 is reported but not used by this image.
+    # E3 (fabric clock) and R2 (RMII and DSP CLKIN reference) both gate the result.
     lines += ["};", "static const struct { uint32_t addr, hz; const char *name; bool required; } counters[] = {"]
-    lines += [f'    {{0x{a:04x}u, {hz}u, "{n}", {"true" if n == "clk_audio_count" else "false"}}},'
-              for a, n, hz in counters]
+    lines += [f'    {{0x{a:04x}u, {hz}u, "{n}", true}},' for a, n, hz in counters]
     return "\n".join([*lines, "};", ""])
 
 

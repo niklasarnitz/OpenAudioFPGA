@@ -11,16 +11,17 @@ entity tb_wing_pads is
 end entity;
 
 architecture sim of tb_wing_pads is
-    signal clk_audio, clk_rmii : std_logic := '0';
+    signal clk_audio, clk_rmii, clk_ref : std_logic := '0';
     signal w9, l5, a_d, a_de, b_d, b_de : std_logic;
     signal done : boolean := false;
 begin
     clk_audio <= not clk_audio after 10.172526 ns when not done;
     clk_rmii <= not clk_rmii after 10 ns when not done;
+    clk_ref <= not clk_ref when rising_edge(clk_rmii);
 
     dut : entity work.wing_fpga
         port map (
-            clk_audio => clk_audio, clk_rmii => clk_rmii, host_sck => '0', host_mosi => '0', host_miso_in => '0',
+            clk_audio => clk_audio, clk_rmii => clk_rmii, clk_ref => clk_ref, host_sck => '0', host_mosi => '0', host_miso_in => '0',
             ctrl_cs_n => '1', dsp_cs_n => '1',
             dsp1_dpi_miso => '0', dsp1_tx_data0 => '0', dsp1_tx_data1 => '0', dsp1_tx_data2 => '0',
             dsp1_tx_data3 => '0', dsp1_tx_data4 => '0', dsp1_tx_data5 => '0', dsp1_tx_data6 => '0',

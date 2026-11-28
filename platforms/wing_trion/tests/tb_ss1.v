@@ -11,8 +11,8 @@ module tb_ss1;
     openaudio_soc dut (.clk_sys(clk), .spibone_clk(sck), .spibone_cs_n(cs_n),
         .spibone_mosi(mosi), .spibone_miso(miso), .wing_status(32'h1),
         .wing_reset_release(reset_release), .wing_io_enable(io_enable),
-        .wing_clk_audio_count(32'h11223344), .wing_clk_rmii_count(32'h55667788),
-        .wing_dsp_clkin_count(32'h99aabbcc), .wing_dsp_bclk_count(32'hddeeff00));
+        .wing_clk_audio_count(32'h11223344), .wing_clk_ref_count(32'h55667788),
+        .wing_clk_rmii_count(32'h99aabbcc), .wing_dsp_bclk_count(32'hddeeff00));
 
     task byte_io(input [7:0] data, output reg [7:0] got);
         integer bit_index;

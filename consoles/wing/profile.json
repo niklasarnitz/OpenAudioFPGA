@@ -5,7 +5,7 @@
   "audio_data_width": 32,
   "word_format": "signed Q4.28",
   "bclk_hz": 49152000,
-  "clkin_hz": 12288000,
+  "clkin_hz": 25000000,
   "fs_delay_bits": 1,
   "clock_role": "fpga-master",
   "dsp": [

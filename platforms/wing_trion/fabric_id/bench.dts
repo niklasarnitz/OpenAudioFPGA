@@ -1,8 +1,7 @@
 /* Reuse the passive USB/UART topology; add only the configuration link. */
 #include "wing-t55-diag.dts"
 #include <dt-bindings/gpio/gpio.h>
-#include "imx6dl-wing-t55-bringup.dtsi"
-#include "imx6dl-wing-t55-spibone.dtsi"
+#include "imx6dl-wing-t55.dtsi"
 
 / {
 	model = "Behringer WING Compact T55 (Fabric Identity Bench)";

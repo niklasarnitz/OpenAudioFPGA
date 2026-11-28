@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# In the existing wing-usb-console-builder:trixie image, no network/device access.
+# In the existing wing-t55-builder:trixie image, no network/device access.
 set -euo pipefail
 umask 022
 export LC_ALL=C TZ=UTC ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
@@ -15,7 +15,7 @@ if [[ $1 == kernel ]]; then
         tar -xf "/archives/$name"
     done
     dts=linux-6.6.30/arch/arm/boot/dts/nxp/imx
-    cp "$diag/wing-t55-diag.dts" /openwing/configs/imx6dl-wing-t55-{bringup,spibone}.dtsi "$dts/"
+    cp "$diag/wing-t55-diag.dts" /openwing/configs/imx6dl-wing-t55.dtsi "$dts/"
     cp "$bench/bench.dts" "$dts/wing-t55-fabric-id.dts"
     spi=linux-6.6.30/drivers/spi
     mkdir "$spi/spibone" kernel

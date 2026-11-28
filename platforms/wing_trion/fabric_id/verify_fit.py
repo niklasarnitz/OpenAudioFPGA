@@ -84,7 +84,7 @@ def verify_pads(stage):
     rep = stage / "outflow/wing-fpga.pinout.csv"
     rows = list(csv.DictReader(l for l in rep.read_text().splitlines() if l and not l.startswith("#")))
     check(len(rows) == len({r["Pin Number"] for r in rows}) == 484, "complete T55F484 inventory")
-    fixed = {"W9", "U6", "T4", "AA12", "U12", "B14", "A2"}
+    fixed = {"W9", "L5", "U6", "L6", "T4", "K7", "AA12", "U12", "B14", "A2"}
     check({ball for ball, spec in pins.items() if spec["mode"] == "out"} == fixed, "exact isolation pads")
     check({ball for ball, spec in pins.items() if spec["mode"] == "inout"} == {"V1"}, "exact MISO pad")
     for r in rows:

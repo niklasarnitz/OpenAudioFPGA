@@ -98,6 +98,7 @@ _io = [
         Subsignal("reset_release", Pins(4)),
         Subsignal("audio_enable", Pins(4)),
         Subsignal("audio_valid", Pins(4)),
+        Subsignal("io_enable", Pins(3)),
     ),
 ] + [_wb_pads(f"{name}_wb") for name, _, _ in WB_SLAVES]
 
@@ -206,7 +207,11 @@ class WingCSRs(LiteXModule):
         self.dsp_reset_release = CSRStorage(4, name="dsp_reset_release")
         self.dsp_audio_enable = CSRStorage(4, name="dsp_audio_enable")
         self.dsp_audio_valid = CSRStorage(4, name="dsp_audio_valid")
+        # Pad enables, reset 0: W9, the Port B sync D/DE drivers and L5 are
+        # driven low until the host has checked identity and sets their bit.
+        self.io_enable = CSRStorage(3, name="io_enable")
         self.comb += [
+            pads.io_enable.eq(self.io_enable.storage),
             self.magic.status.eq(WING_MAGIC), self.abi_version.status.eq(WING_ABI),
             self.build_id.status.eq(build_id), self.capabilities.status.eq(capabilities(aes50_ports)),
             self.status.status.eq(pads.status),
@@ -279,7 +284,8 @@ class OpenAudioSoC(SoCCore):
             self.wing = WingCSRs(wing_pads, wing_build_id, aes50_ports)
         else:
             # Common HDL interface; no WING CSR bank or behavior on X32.
-            self.comb += [p.eq(0) for p in (wing_pads.reset_release, wing_pads.audio_enable, wing_pads.audio_valid)]
+            self.comb += [p.eq(0) for p in (wing_pads.reset_release, wing_pads.audio_enable, wing_pads.audio_valid,
+                                            wing_pads.io_enable)]
 
         for name, origin, size in WB_SLAVES:
             iface = wishbone.Interface(data_width=32, adr_width=30)

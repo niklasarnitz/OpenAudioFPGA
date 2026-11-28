@@ -21,6 +21,10 @@ entity wing_common is
         rmii_rxd : in std_logic_vector(2 * G_AES50_PORTS - 1 downto 0);
         rmii_tx_en, phy_reset_n, sync_a_tx, sync_a_de, sync_b_tx, sync_b_de : out std_logic_vector(G_AES50_PORTS - 1 downto 0);
         rmii_txd : out std_logic_vector(2 * G_AES50_PORTS - 1 downto 0);
+        -- Pad enables (CSR wing_io_enable, power-up 0); each pad stays low
+        -- until its bit is set: (0) W9, (1) the four Port B sync D/DE
+        -- drivers, (2) L5.
+        io_enable : out std_logic_vector(2 downto 0);
         bench_observe : in std_logic := '0'
     );
 end entity;
@@ -41,6 +45,7 @@ architecture rtl of wing_common is
     attribute async_reg : boolean;
     attribute async_reg of rmii_started, observe_meta, observe_sync : signal is true;
     signal from_dsp_valid, to_dsp_enable : std_logic_vector(G_DSP_LANES - 1 downto 0);
+    signal io_bits : std_logic_vector(2 downto 0);
     constant RESET_MASK : std_logic_vector(3 downto 0) := "1011";
     function lane_owner(packed : std_logic_vector; n : natural) return natural is
     begin
@@ -91,6 +96,9 @@ begin
         end if;
     end process;
     dsp_reset_n <= release_n;
+    -- No reset or default path releases W9, L5 or the sync pads; only the
+    -- host does, after it has confirmed the fabric identity.
+    io_enable <= io_bits;
     dsp_clkin <= not phase(1);
 
     lanes : for i in 0 to G_DSP_LANES - 1 generate
@@ -117,6 +125,7 @@ begin
             clk_fs1024_i => clk_audio, clk50_i => clk_rmii, clk_fs512_o => dsp_bclk,
             clk_fs256_o => open, fsync_o => open, frame_reset_i => rst,
             frame_phase_o => phase, frame_ready_o => ready, frame_status_extra_i => observe_sync,
+            wing_io_enable_o => io_bits,
             dsp_tdm_i => dsp_return, dsp_valid_i => from_dsp_valid, dsp_tdm_o => dsp_send,
             dsp_tx_enable_i => to_dsp_enable,
             dsp_reset_release_o => req_reset, dsp_audio_enable_o => req_fs, dsp_audio_valid_o => req_valid,

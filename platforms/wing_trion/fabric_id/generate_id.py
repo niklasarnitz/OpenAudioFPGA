@@ -18,10 +18,13 @@ BASE = "925cc382a2c65affa7866dc313d598a187b6d0d7"
 PROFILE = "wing-compact-t55-fabric-id-v1"
 CLOCK = 49152000
 IMAGE = "wing-fpga.hex.bin"
-FIXED = ("phy_ab_reset_n", "phy_b_txen", "sync_b_a_de", "sync_b_b_de",
-         "dsp1_reset_n", "dsp2_reset_n", "dsp4_reset_n")
+# W9, L5 and the Port B sync D/DE pads are constant low, which is the stock
+# image's level until its host sets the matching control bits and the
+# product image's level until wing_io_enable.
+FIXED = ("phy_ab_reset_n", "phy_l5_reset_n", "phy_b_txen", "sync_b_a_d", "sync_b_a_de", "sync_b_b_d",
+         "sync_b_b_de", "dsp1_reset_n", "dsp2_reset_n", "dsp4_reset_n")
 PIN_SCHEMA = {k: HOST[k] for k in HOST if k != "clk_rmii"}
-for name in (*FIXED[:4], "sync_b_a_observe", "sync_b_b_observe"):
+for name in (*FIXED[:7], "sync_b_a_observe", "sync_b_b_observe"):
     PIN_SCHEMA[name] = PORT_B[name][:3]
 for dsp in json.loads((ROOT / "consoles/wing/profile-tdm16.json").read_text())["dsp"]:
     if dsp["reset_n"]:

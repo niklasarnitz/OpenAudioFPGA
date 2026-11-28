@@ -74,6 +74,8 @@
 #define WING_RESET_CSR		0x1814u
 #define WING_AUDIO_ENABLE_CSR	0x1818u
 #define WING_AUDIO_VALID_CSR	0x181cu
+#define WING_IO_ENABLE_CSR	0x1820u	/* W9, Port B sync, L5 pad enables, bits 0-2 */
+#define WING_CAPS		0x1fu
 #define WING_ROUTE_BASE		0x80000000u
 #define WING_ROUTES		768u
 
@@ -252,9 +254,10 @@ int spibone_write_locked(struct spibone *sb, u32 addr, u32 val)
 		if (addr >= WING_ROUTE_BASE && addr < WING_ROUTE_BASE + 4 * WING_ROUTES) {
 			if ((addr & 3) || val > WING_ROUTES)
 				return -EINVAL;
-		} else if (addr != WING_RESET_CSR && addr != WING_AUDIO_ENABLE_CSR && addr != WING_AUDIO_VALID_CSR) {
+		} else if (addr != WING_RESET_CSR && addr != WING_AUDIO_ENABLE_CSR && addr != WING_AUDIO_VALID_CSR &&
+			   addr != WING_IO_ENABLE_CSR) {
 			return -EACCES;
-		} else if (val & ~(addr == WING_RESET_CSR ? 11u : 15u)) {
+		} else if (val & ~(addr == WING_RESET_CSR ? 11u : addr == WING_IO_ENABLE_CSR ? 7u : 15u)) {
 			return -EINVAL;
 		}
 		ret = wing_check_live(sb, sb->wing_build_id);
@@ -515,7 +518,7 @@ static int spibone_wing_enable(struct spibone *sb, u32 build_id)
 #ifdef WING_FABRIC_ID_ONLY
 		ret = wing_check_csr(sb, WING_CAPS_CSR, 0u, ~0u);
 #else
-		ret = wing_check_csr(sb, WING_CAPS_CSR, 0x0fu, ~0u);
+		ret = wing_check_csr(sb, WING_CAPS_CSR, WING_CAPS, ~0u);
 #endif
 	if (!ret)
 		ret = wing_check_live(sb, build_id);

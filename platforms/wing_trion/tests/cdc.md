@@ -134,10 +134,10 @@ so these delays are not board signoff.
    with a matching manifest. Require CDONE and online SPIBone on SS1. Read
    MAGIC, ABI, BUILD_ID, capabilities and READY at 0x1800…0x1810 without
    writes. Require zero DSP RESET_RELEASE / AUDIO_ENABLE / AUDIO_VALID and
-   OFF routes; do not pulse configuration or release DSP audio. For an
-   AES-isolated diagnostic, require a separate image that holds shared W9
-   PHY reset asserted and forces TX_EN and both sync DEs low. The B audio
-   image releases its PHY automatically; it has no CSR for this isolation.
+   OFF routes; do not pulse configuration or release DSP audio. Require
+   `wing_io_enable` (0x1820) to read 0: W9, L5 and the four sync D/DE pads
+   are then driven low, the stock image's level before its host sets the
+   matching control bits.
 2. **Clocks and pads:** Measure Si5351 CLK0/R2 49.152 MHz, CLK5/M3 50 MHz and
    AB15 REF frequency, duty, jitter and pad skew. Confirm actual PHY,
    straps/master mode and pad budgets for CRS_DV, RXD[1:0], TX_EN and

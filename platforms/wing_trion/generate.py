@@ -31,14 +31,20 @@ PORT_B = {
     "phy_b_txd0": ("out", "Y14", "GPIOB_RXP16", "txd(0)"),
     "phy_b_txd1": ("out", "AB13", "GPIOB_RXP10", "txd(1)"),
     "phy_b_ref": ("out", "AB15", "GPIOB_RXP14", "clk_rmii"),
-    "phy_ab_reset_n": ("out", "W9", "GPIOB_TXN19", "phy_reset(0)"),
+    # Stock (3.1.2 PCR + netlist): W9 and the sync D/DE pads are plain outputs
+    # with a static output enable, low from configuration until the host sets
+    # its control bit. Ours are low until the matching wing_io_enable bit.
+    "phy_ab_reset_n": ("out", "W9", "GPIOB_TXN19", "phy_reset(0) and io_enable(0)"),
     # Observe-only until R vs /RE is distinguished; neither is ever driven.
     "sync_b_a_observe": ("in", "T6", "GPIOL_14", "sync_a_rx(0)"),
     "sync_b_b_observe": ("in", "R7", "GPIOL_18", "sync_b_rx(0)"),
-    "sync_b_a_d": ("out", "L6", "GPIOL_72", "sync_a_tx(0)"),
-    "sync_b_a_de": ("out", "T4", "GPIOL_13", "sync_a_de(0)"),
-    "sync_b_b_d": ("out", "K7", "GPIOL_76", "sync_b_tx(0)"),
-    "sync_b_b_de": ("out", "AA12", "GPIOB_RXP05", "sync_b_de(0)"),
+    "sync_b_a_d": ("out", "L6", "GPIOL_72", "sync_a_tx(0) and io_enable(1)"),
+    "sync_b_a_de": ("out", "T4", "GPIOL_13", "sync_a_de(0) and io_enable(1)"),
+    "sync_b_b_d": ("out", "K7", "GPIOL_76", "sync_b_tx(0) and io_enable(1)"),
+    "sync_b_b_de": ("out", "AA12", "GPIOB_RXP05", "sync_b_de(0) and io_enable(1)"),
+    # Stock creg0 bit 31: low from configuration, released 20 ms before W9.
+    # Second PHY reset candidate; which PHY it serves is not established.
+    "phy_l5_reset_n": ("out", "L5", "GPIOL_71", "io_enable(2)"),
 }
 
 
@@ -123,6 +129,7 @@ architecture rtl of wing_fpga is
     signal from_dsp, to_dsp : std_logic_vector({lanes - 1} downto 0);
     signal dv, txen, phy_reset, sync_a_tx, sync_a_de, sync_b_tx, sync_b_de : std_logic_vector({count - 1} downto 0);
     signal sync_a_rx, sync_b_rx : std_logic_vector({count - 1} downto 0);
+    signal io_enable : std_logic_vector(2 downto 0);
     signal rxd, txd : std_logic_vector({2*count - 1} downto 0);
     signal stimulus : std_logic_vector(15 downto 0) := x"19C1";
     signal observed : std_logic := '0';
@@ -134,7 +141,7 @@ begin
         port map (clk_audio, clk_rmii, host_sck, host_mosi, ctrl_cs_n, dsp_cs_n,
                   host_miso_out, host_miso_oe, bclk, clkin, dpi_miso, dpi_sel, dpi_sck, dpi_mosi,
                   reset_n, fs, from_dsp, to_dsp, dv, sync_a_rx, sync_b_rx, rxd,
-                  txen, phy_reset, sync_a_tx, sync_a_de, sync_b_tx, sync_b_de, txd, observed);
+                  txen, phy_reset, sync_a_tx, sync_a_de, sync_b_tx, sync_b_de, txd, io_enable, observed);
 {chr(10).join(assignments)}
 end architecture;
 """)

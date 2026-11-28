@@ -6,10 +6,11 @@ module tb_ss1;
     reg clk = 0, sck = 0, cs_n = 1, mosi = 0;
     wire miso;
     wire [3:0] reset_release;
+    wire [2:0] io_enable;
     always #10 clk = ~clk;
     openaudio_soc dut (.clk_sys(clk), .spibone_clk(sck), .spibone_cs_n(cs_n),
         .spibone_mosi(mosi), .spibone_miso(miso), .wing_status(32'h1),
-        .wing_reset_release(reset_release));
+        .wing_reset_release(reset_release), .wing_io_enable(io_enable));
 
     task byte_io(input [7:0] data, output reg [7:0] got);
         integer bit_index;
@@ -54,23 +55,42 @@ module tb_ss1;
         end
     endtask
 
+    task write_word(input [31:0] address, input [31:0] value);
+        begin
+            header(8'h00, address);
+            byte_io(value[31:24], ignored); byte_io(value[23:16], ignored);
+            byte_io(value[15:8], ignored); byte_io(value[7:0], ignored);
+            response(8'h00);
+            cs_n = 1; #500;
+        end
+    endtask
+
     reg [7:0] ignored;
     reg [31:0] build_id;
     initial begin
         if (!$value$plusargs("build=%h", build_id)) $fatal(1, "Expected +build=<build ID>");
         #1000;
         if (reset_release !== 0) $fatal(1, "DSP reset release must power up low");
+        if (io_enable !== 0) $fatal(1, "W9/sync/L5 pad enables must power up low");
         read_word(32'h1800, 32'h57494e47);
         read_word(32'h1804, 32'h00020000);
         read_word(32'h1808, build_id);
-        read_word(32'h180c, 32'h0000000f);
+        read_word(32'h180c, 32'h0000001f);
         read_word(32'h1810, 32'h00000001);
-        header(8'h00, 32'h1814);
-        byte_io(0, ignored); byte_io(0, ignored); byte_io(0, ignored); byte_io(8'h0f, ignored);
-        response(8'h00);
-        cs_n = 1; #500;
+        read_word(32'h1820, 32'h00000000);
+        write_word(32'h1814, 32'h0000000f);
         if (reset_release !== 4'b1011) $fatal(1, "DSP3 reset must stay masked");
-        $display("SS1: WING identity, READY and reset mask passed");
+        if (io_enable !== 0) $fatal(1, "a DSP reset write must not enable W9/sync/L5 pads");
+        write_word(32'h1820, 32'h00000001);
+        if (io_enable !== 3'b001) $fatal(1, "wing_io_enable bit 0 is the W9 enable");
+        write_word(32'h1820, 32'h00000003);
+        if (io_enable !== 3'b011) $fatal(1, "wing_io_enable bit 1 is the sync enable");
+        write_word(32'h1820, 32'h00000007);
+        if (io_enable !== 3'b111) $fatal(1, "wing_io_enable bit 2 is the L5 enable");
+        read_word(32'h1820, 32'h00000007);
+        write_word(32'h1820, 32'h00000000);
+        if (io_enable !== 0) $fatal(1, "clearing wing_io_enable must hold the pads low again");
+        $display("SS1: WING identity, READY, reset mask and pad enables passed");
         $finish;
     end
 endmodule

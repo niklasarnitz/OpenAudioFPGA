@@ -10,8 +10,8 @@ sources=()
 while IFS= read -r source; do
     if [[ $source == *.vhd ]]; then sources+=("$stage/$source"); fi
 done < "$stage/sources.txt"
-ghdl -a --std=08 -frelaxed "${sources[@]}" "$test_dir"/tb_*.vhd
-for bench in tb_dsp_spi tb_routing_wb tb_sport_frame; do
+ghdl -a --std=08 -frelaxed "${sources[@]}" "$test_dir"/soc_stub.vhd "$test_dir"/tb_*.vhd
+for bench in tb_dsp_spi tb_routing_wb tb_sport_frame tb_wing_pads; do
     ghdl --elab-run --std=08 -frelaxed "$bench" --assert-level=error --ieee-asserts=disable
 done
 cat > reset.opt <<'EOF'

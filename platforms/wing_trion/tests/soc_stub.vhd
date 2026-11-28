@@ -1,0 +1,58 @@
+-- SPDX-License-Identifier: GPL-3.0-only
+-- Simulation-only stand-in for the LiteX Verilog SoC (gateware/openaudio_soc.v),
+-- which GHDL cannot elaborate. tb_wing_pads plays the host through soc_stub_pkg:
+-- the WING CSR outputs come from these signals and start at their LiteX reset
+-- values. tb_ss1.v checks the real CSR bank, its reset values and SPI path.
+library ieee;
+use ieee.std_logic_1164.all;
+
+package soc_stub_pkg is
+    signal io_enable : std_logic_vector(2 downto 0) := "000";
+end package;
+
+library ieee;
+use ieee.std_logic_1164.all;
+use work.soc_stub_pkg.all;
+
+entity openaudio_soc is
+    port (
+        clk_sys, spibone_clk, spibone_cs_n, spibone_mosi : in std_logic;
+        spibone_miso : out std_logic;
+        core_info, core_version : in std_logic_vector(31 downto 0);
+        core_config : out std_logic_vector(7 downto 0);
+        wing_status : in std_logic_vector(31 downto 0);
+        wing_reset_release, wing_audio_enable, wing_audio_valid : out std_logic_vector(3 downto 0);
+        wing_io_enable : out std_logic_vector(2 downto 0);
+        routing_wb_adr : out std_logic_vector(29 downto 0);
+        routing_wb_dat_w : out std_logic_vector(31 downto 0);
+        routing_wb_dat_r : in std_logic_vector(31 downto 0);
+        routing_wb_sel : out std_logic_vector(3 downto 0);
+        routing_wb_cyc, routing_wb_stb, routing_wb_we : out std_logic;
+        routing_wb_cti : out std_logic_vector(2 downto 0);
+        routing_wb_bte : out std_logic_vector(1 downto 0);
+        routing_wb_ack, routing_wb_err : in std_logic;
+        aes67_wb_adr : out std_logic_vector(29 downto 0);
+        aes67_wb_dat_w : out std_logic_vector(31 downto 0);
+        aes67_wb_dat_r : in std_logic_vector(31 downto 0);
+        aes67_wb_sel : out std_logic_vector(3 downto 0);
+        aes67_wb_cyc, aes67_wb_stb, aes67_wb_we : out std_logic;
+        aes67_wb_cti : out std_logic_vector(2 downto 0);
+        aes67_wb_bte : out std_logic_vector(1 downto 0);
+        aes67_wb_ack, aes67_wb_err : in std_logic);
+end entity;
+
+architecture sim of openaudio_soc is
+begin
+    spibone_miso <= '1';
+    core_config <= (others => '0');
+    wing_reset_release <= (others => '0');
+    wing_audio_enable <= (others => '0');
+    wing_audio_valid <= (others => '0');
+    wing_io_enable <= io_enable;
+    routing_wb_adr <= (others => '0'); routing_wb_dat_w <= (others => '0'); routing_wb_sel <= (others => '0');
+    routing_wb_cyc <= '0'; routing_wb_stb <= '0'; routing_wb_we <= '0';
+    routing_wb_cti <= (others => '0'); routing_wb_bte <= (others => '0');
+    aes67_wb_adr <= (others => '0'); aes67_wb_dat_w <= (others => '0'); aes67_wb_sel <= (others => '0');
+    aes67_wb_cyc <= '0'; aes67_wb_stb <= '0'; aes67_wb_we <= '0';
+    aes67_wb_cti <= (others => '0'); aes67_wb_bte <= (others => '0');
+end architecture;

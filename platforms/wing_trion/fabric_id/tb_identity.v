@@ -2,16 +2,17 @@
 module tb_identity;
     reg clk=0, sck=0, mosi=0, ss1=1, ss0=1;
     wire miso, oe;
-    wire [6:0] held;
+    wire [9:0] held;
     reg [31:0] build_id;
     reg [7:0] rx [0:28];
     wing_fpga dut (.clk_audio(clk), .host_sck(sck), .host_mosi(mosi), .host_miso_in(1'b0),
         .ctrl_cs_n(ss1), .dsp_cs_n(ss0), .host_miso_out(miso), .host_miso_oe(oe),
-        .phy_ab_reset_n(held[0]), .phy_b_txen(held[1]), .sync_b_a_de(held[2]), .sync_b_b_de(held[3]),
-        .dsp1_reset_n(held[4]), .dsp2_reset_n(held[5]), .dsp4_reset_n(held[6]),
+        .phy_b_txen(held[0]), .dsp1_reset_n(held[1]), .dsp2_reset_n(held[2]), .dsp4_reset_n(held[3]),
+        .phy_ab_reset_n(held[4]), .phy_l5_reset_n(held[5]), .sync_b_a_d(held[6]), .sync_b_a_de(held[7]),
+        .sync_b_b_d(held[8]), .sync_b_b_de(held[9]),
         .a9_no_drive(1'b0), .sync_b_a_observe(1'b0), .sync_b_b_observe(1'b0));
     always #10.172 clk=~clk;
-    always @(negedge clk) if (held !== 7'b0) $fatal(1, "isolation outputs not all low");
+    always @(negedge clk) if (held !== 10'b0) $fatal(1, "isolation outputs not all low");
 
     task transaction;
         input [7:0] command;

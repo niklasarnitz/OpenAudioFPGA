@@ -9,13 +9,17 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 WING_MAGIC = 0x57494E47
 WING_ABI = 0x00020000
-WING_CAPABILITIES = 0x0F
+# Bits 0-3: SPIBone, DSP runtime, Q4.28 audio, physical AES50 B. Bit 4: pad
+# enable CSR (wing_io_enable). ABI 2 is unchanged: registers are only appended.
+WING_CAPABILITIES = 0x1F
 CSR_FILES = ("csr.csv", "csr.json", "software/include/generated/csr.h")
 BOARD_PROFILE = ROOT / "consoles/wing/profile-tdm16.json"
 WING_REGISTERS = (
     "wing_magic", "wing_abi_version", "wing_build_id", "wing_capabilities", "wing_status",
-    "wing_dsp_reset_release", "wing_dsp_audio_enable", "wing_dsp_audio_valid",
+    "wing_dsp_reset_release", "wing_dsp_audio_enable", "wing_dsp_audio_valid", "wing_io_enable",
 )
+WRITE_MASKS = {"wing_dsp_reset_release": 0b1011, "wing_dsp_audio_enable": 15, "wing_dsp_audio_valid": 15,
+               "wing_io_enable": 0b111}
 
 
 def sha256(path):
@@ -54,8 +58,10 @@ def export_wing(output, digest, aes50_ports=1):
             entry["bits"] = {"ready": 0}
             if aes50_ports:
                 entry["bits"]["aes50_b_link"] = 2
+        if name == "wing_io_enable":
+            entry["bits"] = {"phy_ab_reset_w9": 0, "sync_b": 1, "phy_reset_l5": 2}
         if mode == "rw":
-            entry.update(reset=0, write_mask=11 if name == "wing_dsp_reset_release" else 15)
+            entry.update(reset=0, write_mask=WRITE_MASKS[name])
         registers.append(entry)
     manifest = dict(
         schema_version=2, target="wing-compact-t55f484-fork", device="T55F484", toolchain="Efinity 2026.1.132",

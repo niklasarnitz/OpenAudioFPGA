@@ -143,6 +143,16 @@ No DSP FS/VALID until the actual clock source, DSP PLL/CCLK, speed grade, framin
 and both I/O directions have been qualified. T6/R7 are read-only observations;
 the B sync net roles and live link are not proved. W9 resets A and B together.
 
+W9 (shared A/B PHY reset), L5 (second PHY reset candidate) and the Port B
+sync D/DE pads L6, T4, K7 and AA12 are plain outputs with a fixed output
+enable, as in the stock 3.1.2 image (static OE in its PCR, no pull). Each is
+driven low from configuration until the host sets its bit in `wing_io_enable`
+(`0x1820`, reset 0): bit 0 W9, bit 1 the four sync pads, bit 2 L5. Stock holds
+the same pads low until its host sets control-register bits 30 (W9), 28 (Port
+B enable) and 31 (L5); its host releases L5, waits 20 ms, releases W9 and
+waits another 20 ms. The host sets `wing_io_enable` only after it has verified
+the fabric identity. The fabric-ID image drives all six pads constant low.
+
 `csr.csv`, `csr.json`, and `software/include/generated/csr.h` come from the
 same LiteX generation as the image. `--bind build/wing-b` (output directory
 first or last) verifies the native passive-x1 preamble and digests and produces

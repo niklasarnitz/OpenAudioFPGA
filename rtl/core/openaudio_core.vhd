@@ -115,6 +115,7 @@ entity openaudio_core is
 		dsp_reset_release_o, dsp_audio_enable_o, dsp_audio_valid_o : out std_logic_vector(3 downto 0);
 		frame_ready_o : out std_logic;
 		frame_status_extra_i : in std_logic := '0'; -- benchmark observation only
+		wing_io_enable_o : out std_logic_vector(2 downto 0); -- WING pad enable CSR, power-up 0
 
 		-- control bus (SPIBone, see above; clocked with clk50_i)
 		spi_ncs_i			: in  std_logic;
@@ -248,6 +249,7 @@ architecture rtl of openaudio_core is
 			core_config			: out std_logic_vector(7 downto 0);
 			wing_status : in std_logic_vector(31 downto 0);
 			wing_reset_release, wing_audio_enable, wing_audio_valid : out std_logic_vector(3 downto 0);
+			wing_io_enable : out std_logic_vector(2 downto 0);
 			routing_wb_adr		: out std_logic_vector(29 downto 0);
 			routing_wb_dat_w	: out std_logic_vector(31 downto 0);
 			routing_wb_dat_r	: in  std_logic_vector(31 downto 0);
@@ -407,6 +409,7 @@ begin
 			wing_reset_release => dsp_reset_release_o,
 			wing_audio_enable => dsp_audio_enable_o,
 			wing_audio_valid => dsp_audio_valid_o,
+			wing_io_enable => wing_io_enable_o,
 			routing_wb_adr => routing_m2s.adr,
 			routing_wb_dat_w => routing_m2s.dat,
 			routing_wb_dat_r => routing_s2m.dat,
